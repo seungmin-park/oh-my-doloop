@@ -82,13 +82,16 @@ public final class DoloopStore: Sendable {
 /// 표와 변경 기록의 유일한 쓰기 경로. 실제로 바뀐 필드만 기록한다.
 struct ChangeWriter {
     let deviceID: String
-    /// 시계가 뒤로 가도 이 기기의 나중 수정이 앞선 수정을 이기도록 항상 늘어난다.
+    /// 병합 순서용. 시계가 뒤로 가도 이 기기의 나중 수정이 앞선 수정을 이기도록 항상 늘어난다.
     let timestamp: Int64
+    /// 사용자에게 보이는 시각(`created_at` 등)용 실제 현재 시각. 한 번 미래로 간 순서용 시각에 끌려가지 않는다.
+    let now: Int64
 
     init(db: Database, deviceID: String, now: Date) throws {
         self.deviceID = deviceID
         let last = try Int64.fetchOne(db, sql: "SELECT MAX(timestamp) FROM change_log")
         let current = Int64((now.timeIntervalSince1970 * 1_000).rounded())
+        self.now = current
         timestamp = last.map { max(current, $0 + 1) } ?? current
     }
 

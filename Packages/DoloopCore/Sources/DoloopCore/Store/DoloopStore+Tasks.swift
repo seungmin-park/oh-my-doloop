@@ -73,7 +73,7 @@ extension DoloopStore {
         let id = newID()
         return try write { db, log in
             var row = fields
-            row["created_at"] = log.timestamp.databaseValue
+            row["created_at"] = log.now.databaseValue
             row["list_id"] = .null
             row["parent_id"] = .null
             row["completed_day"] = .null
@@ -106,13 +106,13 @@ extension DoloopStore {
     public func deleteTask(id: String) throws {
         try write { db, log in
             _ = try activeTask(db, id: id)
-            try log.apply(db, .task, id: id, fields: ["deleted_at": log.timestamp.databaseValue])
+            try log.apply(db, .task, id: id, fields: ["deleted_at": log.now.databaseValue])
         }
     }
 
     public func task(id: String) throws -> DoloopTask? {
         try dbQueue.read { db in
-            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ? AND deleted_at IS NULL", arguments: [id]) else {
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ? AND deleted_at IS NULL AND \(Self.taskComplete)", arguments: [id]) else {
                 return nil
             }
             return try Self.decodeTask(row)
@@ -125,7 +125,7 @@ extension DoloopStore {
             let key = day.description
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM task
-                WHERE deleted_at IS NULL AND (
+                WHERE deleted_at IS NULL AND \(Self.taskComplete) AND (
                   completed_day = :day
                   OR (completed_day IS NULL AND repeat_rule IS NULL AND due_day = :day)
                   OR (repeat_rule IS NOT NULL AND due_day IS NOT NULL AND due_day <= :day)
@@ -150,7 +150,7 @@ extension DoloopStore {
         try dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM task
-                WHERE deleted_at IS NULL AND due_day IS NULL AND completed_day IS NULL
+                WHERE deleted_at IS NULL AND due_day IS NULL AND completed_day IS NULL AND \(Self.taskComplete)
                 """)
             return try rows.map(Self.decodeTask).sorted {
                 ($0.schedule.sortPosition, $0.createdAt, $0.id) < ($1.schedule.sortPosition, $1.createdAt, $1.id)
@@ -174,7 +174,7 @@ extension DoloopStore {
             try log.apply(db, .taskCompletion, id: Self.completionID(taskID: id, day: target), fields: [
                 "task_id": id.databaseValue,
                 "day": target.description.databaseValue,
-                "completed_at": log.timestamp.databaseValue,
+                "completed_at": log.now.databaseValue,
             ])
         }
     }
@@ -213,7 +213,7 @@ extension DoloopStore {
     }
 
     private func activeTask(_ db: Database, id: String) throws -> DoloopTask {
-        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ?", arguments: [id]) else {
+        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ? AND \(Self.taskComplete)", arguments: [id]) else {
             throw DoloopError.notFound
         }
         let deletedAt: Int64? = row["deleted_at"]
@@ -222,11 +222,15 @@ extension DoloopStore {
     }
 
     private func fetchTask(_ db: Database, id: String) throws -> DoloopTask {
-        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ?", arguments: [id]) else {
+        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ? AND \(Self.taskComplete)", arguments: [id]) else {
             throw DoloopError.notFound
         }
         return try Self.decodeTask(row)
     }
+
+    /// 다른 기기의 기록이 필드 일부만 도착한 행은 다 올 때까지 없는 것으로 본다.
+    private static let taskComplete =
+        "title IS NOT NULL AND note IS NOT NULL AND schedule IS NOT NULL AND weight IS NOT NULL AND created_at IS NOT NULL"
 
     /// 두 기기가 같은 날 완료해도 한 줄로 합쳐지도록 id를 내용에서 만든다.
     private static func completionID(taskID: String, day: LogicalDay) -> String {

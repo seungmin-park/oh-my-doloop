@@ -11,6 +11,7 @@ enum ChangeEntity: String, CaseIterable {
 
 enum Schema {
     /// 기기끼리 기록이 순서 없이 도착해도 합칠 수 있도록 외래 키를 두지 않는다. 참조는 저장소 API가 확인한다.
+    /// 같은 까닭으로 `ChangeEntity` 표는 id 밖의 열을 비워 둘 수 있다. 필드 일부만 도착한 행은 읽을 때 건너뛴다.
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1") { db in
@@ -61,22 +62,22 @@ enum Schema {
         id TEXT PRIMARY KEY,
         list_id TEXT,
         parent_id TEXT,
-        title TEXT NOT NULL CHECK (length(title) > 0),
-        note TEXT NOT NULL,
-        schedule TEXT NOT NULL,
+        title TEXT CHECK (title IS NULL OR length(title) > 0),
+        note TEXT,
+        schedule TEXT,
         due_day TEXT CHECK (due_day IS NULL OR due_day GLOB \(dayPattern)),
-        weight TEXT NOT NULL CHECK (weight IN ('heavy', 'light')),
+        weight TEXT CHECK (weight IS NULL OR weight IN ('heavy', 'light')),
         repeat_rule TEXT,
         completed_day TEXT CHECK (completed_day IS NULL OR completed_day GLOB \(dayPattern)),
-        created_at INTEGER NOT NULL,
+        created_at INTEGER,
         deleted_at INTEGER
     ) STRICT;
     CREATE INDEX task_due_day ON task (due_day);
 
     CREATE TABLE task_completion (
         id TEXT PRIMARY KEY,
-        task_id TEXT NOT NULL,
-        day TEXT NOT NULL CHECK (day GLOB \(dayPattern)),
+        task_id TEXT,
+        day TEXT CHECK (day IS NULL OR day GLOB \(dayPattern)),
         completed_at INTEGER,
         UNIQUE (task_id, day)
     ) STRICT;
@@ -100,17 +101,17 @@ enum Schema {
 
     CREATE TABLE routine (
         id TEXT PRIMARY KEY,
-        start_day TEXT NOT NULL CHECK (start_day GLOB \(dayPattern)),
+        start_day TEXT CHECK (start_day IS NULL OR start_day GLOB \(dayPattern)),
         finish_day TEXT CHECK (finish_day IS NULL OR finish_day GLOB \(dayPattern)),
         archived_at INTEGER,
-        created_at INTEGER NOT NULL,
+        created_at INTEGER,
         deleted_at INTEGER
     ) STRICT;
 
     CREATE TABLE routine_version (
         id TEXT PRIMARY KEY,
-        routine_id TEXT NOT NULL,
-        valid_after TEXT NOT NULL CHECK (valid_after GLOB \(dayPattern)),
+        routine_id TEXT,
+        valid_after TEXT CHECK (valid_after IS NULL OR valid_after GLOB \(dayPattern)),
         -- 바꾼 필드만 저장한다. NULL은 앞 버전의 값을 그대로 쓴다는 뜻이다.
         title TEXT CHECK (title IS NULL OR length(title) > 0),
         cue TEXT,
@@ -126,11 +127,11 @@ enum Schema {
 
     CREATE TABLE routine_record (
         id TEXT PRIMARY KEY,
-        routine_id TEXT NOT NULL,
-        day TEXT NOT NULL CHECK (day GLOB \(dayPattern)),
+        routine_id TEXT,
+        day TEXT CHECK (day IS NULL OR day GLOB \(dayPattern)),
         -- `상태:횟수|기록할 때의 습관 내용`. 나중에 버전이 도착해도 지난 기록이 바뀌지 않게 한 필드로 고정한다.
-        outcome TEXT NOT NULL CHECK (
-            outcome GLOB 'empty:[0-9]*' OR outcome GLOB 'done:[0-9]*'
+        outcome TEXT CHECK (
+            outcome IS NULL OR outcome GLOB 'empty:[0-9]*' OR outcome GLOB 'done:[0-9]*'
             OR outcome GLOB 'rest:[0-9]*' OR outcome GLOB 'skipped:[0-9]*'
         ),
         memo TEXT,

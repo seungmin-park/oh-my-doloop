@@ -84,7 +84,7 @@ extension DoloopStore {
                 "start_day": start.description.databaseValue,
                 "finish_day": .null,
                 "archived_at": .null,
-                "created_at": log.timestamp.databaseValue,
+                "created_at": log.now.databaseValue,
                 "deleted_at": .null,
             ])
             try writeVersion(db, log, routineID: id, validAfter: start.adding(days: -1), fields: fields)
@@ -146,14 +146,14 @@ extension DoloopStore {
             let finish = min(routine.finishDay ?? yesterday, yesterday)
             try log.apply(db, .routine, id: id, fields: [
                 "finish_day": finish.description.databaseValue,
-                "deleted_at": log.timestamp.databaseValue,
+                "deleted_at": log.now.databaseValue,
             ])
         }
     }
 
     public func routine(id: String) throws -> Routine? {
         try dbQueue.read { db in
-            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ? AND deleted_at IS NULL", arguments: [id]) else {
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ? AND deleted_at IS NULL AND \(Self.routineComplete)", arguments: [id]) else {
                 return nil
             }
             return try Self.decodeRoutine(row)
@@ -175,7 +175,7 @@ extension DoloopStore {
         try dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM routine
-                WHERE start_day <= ? AND (finish_day IS NULL OR finish_day >= ?)
+                WHERE \(Self.routineComplete) AND start_day <= ? AND (finish_day IS NULL OR finish_day >= ?)
                 """, arguments: [day.description, day.description])
             return try rows.compactMap { row -> RoutineOccurrence? in
                 let routine = try Self.decodeRoutine(row)
@@ -294,7 +294,7 @@ extension DoloopStore {
     }
 
     private func activeRoutine(_ db: Database, id: String) throws -> Routine {
-        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ?", arguments: [id]) else {
+        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [id]) else {
             throw DoloopError.notFound
         }
         let deletedAt: Int64? = row["deleted_at"]
@@ -303,11 +303,14 @@ extension DoloopStore {
     }
 
     private func fetchRoutine(_ db: Database, id: String) throws -> Routine {
-        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ?", arguments: [id]) else {
+        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [id]) else {
             throw DoloopError.notFound
         }
         return try Self.decodeRoutine(row)
     }
+
+    /// 다른 기기의 기록이 필드 일부만 도착한 행은 다 올 때까지 없는 것으로 본다.
+    private static let routineComplete = "start_day IS NOT NULL AND created_at IS NOT NULL"
 
     private static func fetchVersion(_ db: Database, id: String) throws -> RoutineVersion {
         guard let routineID = try String.fetchOne(db, sql: "SELECT routine_id FROM routine_version WHERE id = ?", arguments: [id]),
@@ -324,7 +327,7 @@ extension DoloopStore {
     /// 버전을 날짜순으로 접어서 비어 있는 필드를 앞 버전의 값으로 채운다.
     /// 값이 빈 문자열인 선택 필드는 지웠다는 뜻이다. 필수 값이 아직 도착하지 않은 버전은 건너뛴다.
     private static func resolvedVersions(_ db: Database, routineID: String) throws -> [RoutineVersion] {
-        let rows = try Row.fetchAll(db, sql: "SELECT * FROM routine_version WHERE routine_id = ? ORDER BY valid_after", arguments: [routineID])
+        let rows = try Row.fetchAll(db, sql: "SELECT * FROM routine_version WHERE routine_id = ? AND valid_after IS NOT NULL ORDER BY valid_after", arguments: [routineID])
         var title: String?
         var cue: String?
         var groupID: String?
@@ -373,7 +376,7 @@ extension DoloopStore {
     }
 
     private static func fetchRecord(_ db: Database, routineID: String, day: LogicalDay) throws -> RoutineRecord? {
-        try Row.fetchOne(db, sql: "SELECT * FROM routine_record WHERE routine_id = ? AND day = ?", arguments: [routineID, day.description])
+        try Row.fetchOne(db, sql: "SELECT * FROM routine_record WHERE routine_id = ? AND day = ? AND outcome IS NOT NULL", arguments: [routineID, day.description])
             .map(decodeRecord)
     }
 

@@ -104,7 +104,7 @@ struct ChangeLogTests {
             try store.write { db, log in
                 try log.apply(db, .task, id: "반쯤", fields: [
                     "title": "x".databaseValue, "note": "".databaseValue, "schedule": "none".databaseValue,
-                    "weight": "light".databaseValue, "created_at": log.timestamp.databaseValue,
+                    "weight": "light".databaseValue, "created_at": log.now.databaseValue,
                 ])
                 throw TestFailure()
             }
@@ -124,6 +124,68 @@ struct ChangeLogTests {
         let merged = FieldMerge.merge(entries)
         #expect(merged[FieldKey(entity: "task", entityID: task.id, field: "title")]?.value == .text("나중"))
         #expect(zip(entries, entries.dropFirst()).allSatisfy { $0.timestamp <= $1.timestamp })
+    }
+
+    @Test("시계가 한 번 미래로 가도 보이는 시각은 실제 시각을 따른다")
+    func wallClockSeparate() throws {
+        let clock = TestClock("2026-12-31 09:00")
+        let store = try makeStore(clock: clock)
+        let ahead = try store.createTask(TaskDraft(title: "미래 시계"))
+        clock.set("2026-11-23 17:40")
+        let later = try store.createTask(TaskDraft(title: "제 시계", dueDay: day("2026-11-23"), repeatRule: try daily()))
+        try store.completeTask(id: later.id)
+        let routine = try store.createRoutine(RoutineDraft(title: "습관", repeatRule: try daily()))
+        try store.deleteTask(id: ahead.id)
+
+        #expect(later.createdAt == clock.now)
+        #expect(try store.routine(id: routine.id)?.createdAt == clock.now)
+        let stamps = try store.dbQueue.read { db in
+            try Int64.fetchAll(db, sql: """
+                SELECT completed_at FROM task_completion
+                UNION ALL SELECT deleted_at FROM task WHERE id = ?
+                """, arguments: [ahead.id])
+        }
+        let nowMS = Int64((clock.now.timeIntervalSince1970 * 1_000).rounded())
+        #expect(stamps == [nowMS, nowMS])
+        // 병합 순서는 여전히 앞선 기록보다 뒤다.
+        let entries = try store.changeLog()
+        #expect(zip(entries, entries.dropFirst()).allSatisfy { $0.timestamp <= $1.timestamp })
+        #expect(entries.last!.timestamp > nowMS)
+    }
+
+    @Test("필드 일부만 도착한 행은 다 올 때까지 읽히지 않는다")
+    func incompleteRows() throws {
+        let store = try makeStore()
+        let routine = try store.createRoutine(RoutineDraft(title: "습관", repeatRule: try daily()), startDay: day("2026-11-20"))
+        let today = store.today()
+        try store.write { db, log in
+            try log.apply(db, .task, id: "반쪽 일", fields: ["due_day": today.description.databaseValue])
+            try log.apply(db, .routine, id: "반쪽 습관", fields: ["finish_day": .null, "deleted_at": .null])
+            try log.apply(db, .routineVersion, id: "\(routine.id):2026-11-22", fields: ["title": "늦은 제목".databaseValue])
+            try log.apply(db, .routineRecord, id: "\(routine.id):\(today)", fields: [
+                "routine_id": routine.id.databaseValue, "day": today.description.databaseValue,
+            ])
+            try log.apply(db, .taskCompletion, id: "반쪽 일:\(today)", fields: ["completed_at": log.now.databaseValue])
+        }
+        #expect(try store.task(id: "반쪽 일") == nil)
+        #expect(try store.tasks(on: today).isEmpty)
+        #expect(try store.undatedTasks().isEmpty)
+        #expect(throws: DoloopError.notFound) { try store.updateTask(id: "반쪽 일", TaskPatch(title: "x")) }
+        #expect(try store.routine(id: "반쪽 습관") == nil)
+        #expect(try store.routines(on: today).map(\.routine.id) == [routine.id])
+        #expect(try store.record(ofRoutine: routine.id, on: today) == nil)
+        #expect(try store.versions(ofRoutine: routine.id).map(\.title) == ["습관"])
+
+        // 나머지 필드가 도착하면 보인다.
+        try store.write { db, log in
+            try log.apply(db, .task, id: "반쪽 일", fields: [
+                "title": "다 온 일".databaseValue, "note": "".databaseValue, "schedule": Schedule.none.storageValue.databaseValue,
+                "weight": "light".databaseValue, "created_at": log.now.databaseValue,
+            ])
+        }
+        #expect(try store.tasks(on: today).map(\.task.title) == ["다 온 일"])
+        try store.setRoutineStatus(id: routine.id, to: .done)
+        #expect(try store.record(ofRoutine: routine.id, on: today)?.status == .done)
     }
 
     @Test("같은 날 두 기기가 습관의 다른 필드를 고쳐도 둘 다 남는다")
