@@ -43,5 +43,6 @@ if [[ "${1:-}" == "--schedule" ]]; then
 </plist>
 PLIST
   launchctl bootstrap "gui/$(id -u)" "$plist"
-  echo "자동 재설치를 켰습니다. 기록: ~/Library/Logs/doloop-refresh.log"
+  echo "자동 재설치를 켰습니다. 기록: ~/Library/Logs/doloop-refresh.log(결과), doloop-refresh.out(실행 출력)"
+  echo "저장소를 고친 뒤에는 install-ios.sh를 다시 돌려야 자동 재설치도 새 소스를 씁니다."
 fi

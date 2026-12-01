@@ -256,6 +256,29 @@ struct SyncTests {
         #expect(received.weight == .light)
     }
 
+    @Test("이 앱이 읽지 못하는 형식의 값은 기록만 남기고 화면은 계속 읽힌다")
+    func unreadableValueSkipped() throws {
+        let source = try makeStore(device: "mac")
+        let task = try source.createTask(TaskDraft(title: "일", schedule: .band(.morning), dueDay: day("2026-11-23")))
+        let routine = try source.createRoutine(RoutineDraft(title: "습관", repeatRule: try daily()), startDay: day("2026-11-20"))
+        try source.setRoutineStatus(id: routine.id, to: .done)
+        let versionID = try #require(try source.versions(ofRoutine: routine.id).first?.id)
+        let recordID = try #require(try source.record(ofRoutine: routine.id, on: day("2026-11-23"))?.id)
+        var entries = try source.changeLog()
+        let later = Int64.max / 2
+        entries += [
+            ChangeEntry(id: "b1", deviceID: "mac", timestamp: later, entity: "task", entityID: task.id, field: "schedule", value: .text("dawn")),
+            ChangeEntry(id: "b2", deviceID: "mac", timestamp: later, entity: "task", entityID: task.id, field: "repeat_rule", value: .text("hourly")),
+            ChangeEntry(id: "b3", deviceID: "mac", timestamp: later, entity: "routine_version", entityID: versionID, field: "repeat_plan", value: .text("??")),
+            ChangeEntry(id: "b4", deviceID: "mac", timestamp: later, entity: "routine_record", entityID: recordID, field: "outcome", value: .text("done:1|{}")),
+        ]
+        let target = try makeStore(device: "iphone")
+        try target.importBatch(name: "mac/1", entries: entries)
+        #expect(try target.tasks(on: day("2026-11-23")).first?.task.schedule == .band(.morning))
+        #expect(try target.routines(on: day("2026-11-23")).first?.status == .done)
+        #expect(try target.changeLog().count == entries.count)
+    }
+
     @Test("받지 못한 묶음이 있어도 다른 묶음은 받고, 실패한 묶음은 다음에 다시 시도한다")
     func failedBatchDoesNotBlock() throws {
         let transport = MemoryTransport()

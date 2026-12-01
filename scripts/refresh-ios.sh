@@ -6,15 +6,16 @@ set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 src="$(cd "$(dirname "$0")/.." && pwd)"
 log="$HOME/Library/Logs/doloop-refresh.log"
-app="$src/../derived/Build/Products/Release-iphoneos/Doloop.app"
+# 빌드 산출물이 아니라 마지막으로 설치에 성공한 서명을 본다. 설치가 실패하면 이 파일은 그대로라 다음 차례에 다시 시도한다.
+installed="$src/../installed.mobileprovision"
 team=$(sed -n 's/^DEVELOPMENT_TEAM *= *//p' "$src/Config/Local.xcconfig" | tr -d '[:space:]')
 note() {
   osascript -e "display notification \"$1\" with title \"Doloop 재설치\""
   echo "$(date '+%F %T') $1" >> "$log"
 }
 
-if [[ -f "$app/embedded.mobileprovision" && "${1:-}" != "--force" ]]; then
-  expiry=$(security cms -D -i "$app/embedded.mobileprovision" 2>/dev/null | plutil -extract ExpirationDate raw -o - - 2>/dev/null)
+if [[ -f "$installed" && "${1:-}" != "--force" ]]; then
+  expiry=$(security cms -D -i "$installed" 2>/dev/null | plutil -extract ExpirationDate raw -o - - 2>/dev/null)
   left=$(( $(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$expiry" +%s) - $(date +%s) ))
   if (( left > 2 * 86400 )); then
     echo "$(date '+%F %T') 남은 기간 $(( left / 3600 ))시간, 건너뜀" >> "$log"

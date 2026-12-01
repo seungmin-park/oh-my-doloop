@@ -93,7 +93,9 @@ extension DoloopStore {
                 if columns[table] == nil {
                     columns[table] = Set(try db.columns(in: table).map(\.name))
                 }
-                guard columns[table]?.contains(entry.field) == true else { continue }
+                guard columns[table]?.contains(entry.field) == true,
+                      Self.isReadable(table: entity, field: entry.field, value: entry.value)
+                else { continue }
                 // 이 앱의 제약에 맞지 않는 값(새 버전의 선택지 등)은 기록만 남기고 그 줄만 되돌린다. 묶음 전체를 막지 않는다.
                 do {
                     try db.inSavepoint {
@@ -109,6 +111,24 @@ extension DoloopStore {
             }
             try db.execute(sql: "INSERT INTO sync_batch (name, received_at) VALUES (?, ?)", arguments: [name, Int64(Date().timeIntervalSince1970 * 1_000)])
             return added
+        }
+    }
+
+    /// SQL 제약이 다 걸러 주지 못하는 형식 있는 열을 이 앱이 읽을 수 있는지 본다.
+    /// 읽지 못할 값을 표에 쓰면 그 표를 읽는 화면 전체가 실패하므로, 그런 값은 기록에만 남긴다.
+    static func isReadable(table: ChangeEntity, field: String, value: FieldValue) -> Bool {
+        guard case .text(let text) = value else { return true }
+        switch (table, field) {
+        case (.task, "schedule"), (.routineVersion, "schedule"):
+            return Schedule(storageValue: text) != nil
+        case (.task, "repeat_rule"):
+            return RepeatRule(storageValue: text) != nil
+        case (.routineVersion, "repeat_plan"):
+            return (try? decodeRepeatPlan(text)) != nil
+        case (.routineRecord, "outcome"):
+            return isReadableOutcome(text)
+        default:
+            return true
         }
     }
 
