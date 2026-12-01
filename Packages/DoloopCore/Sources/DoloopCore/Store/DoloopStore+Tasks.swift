@@ -110,6 +110,18 @@ extension DoloopStore {
         }
     }
 
+    /// 지운 일을 되살린다. 실행 취소에 쓴다. 지운 표시도 필드 하나라서 다른 기기와 합칠 때 나중 것이 이긴다.
+    public func restoreTask(id: String) throws {
+        try write { db, log in
+            guard let row = try Row.fetchOne(db, sql: "SELECT deleted_at FROM task WHERE id = ? AND \(Self.taskComplete)", arguments: [id]) else {
+                throw DoloopError.notFound
+            }
+            let deletedAt: Int64? = row["deleted_at"]
+            guard deletedAt != nil else { return }
+            try log.apply(db, .task, id: id, fields: ["deleted_at": .null])
+        }
+    }
+
     public func task(id: String) throws -> DoloopTask? {
         try dbQueue.read { db in
             guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ? AND deleted_at IS NULL AND \(Self.taskComplete)", arguments: [id]) else {

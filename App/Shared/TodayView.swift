@@ -1,0 +1,215 @@
+import DoloopCore
+import SwiftUI
+
+/// 오늘 화면: 머리, 주간 띠, 하루 줄기, 시간 안 정한 일, 입력창. Mac의 가운데 칸과 iPhone의 오늘 탭이 같이 쓴다.
+struct TodayView: View {
+    @Bindable var model: TodayModel
+    /// 행 본문을 눌렀을 때. Mac은 고르고, iPhone은 편집 시트를 연다.
+    let onOpen: (ItemID) -> Void
+    let onEdit: (ItemID) -> Void
+    var isCompact = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    DayFlow(model: model, onOpen: onOpen, onEdit: onEdit)
+                        .padding(.top, Theme.Space.s3)
+                    later
+                }
+                .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
+                .padding(.vertical, Theme.Space.s4)
+            }
+            QuickAddField { model.add($0) }
+                .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
+        }
+        .background(Theme.Colors.bgPane)
+    }
+
+    private var header: some View {
+        let layout = isCompact
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.s3))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: Theme.Space.s3))
+        return layout {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.isToday ? "오늘" : DayText.short(model.day))
+                    .font(Theme.font(.largeTitle, .medium))
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(DayText.long(model.day)), 루틴 \(model.routineCount)개 중 \(model.routineDoneCount)개 달성")
+                    .font(Theme.font(.body))
+                    .foregroundStyle(Theme.Colors.textSecondary)
+            }
+            if !isCompact { Spacer(minLength: 0) }
+            WeekStrip(selected: model.day, today: model.today) { model.show(day: $0) }
+                .frame(maxWidth: isCompact ? .infinity : Theme.Size.widthWeek)
+        }
+    }
+
+    @ViewBuilder private var later: some View {
+        let items = model.items(in: .anytime)
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("시간 안 정한 일")
+                    .font(Theme.font(.body, .medium))
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .padding(.bottom, Theme.Space.s1)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(items) { item in
+                    HStack(spacing: Theme.Space.s3) {
+                        ItemControl(item: item) { model.toggle(item.id) }
+                        RowBody(item: item, today: model.today, isSelected: !isCompact && model.selection == item.id)
+                            .onTapGesture { onOpen(item.id) }
+                            .itemMenu(item, model: model, onEdit: onEdit)
+                    }
+                    .overlay(alignment: .bottom) {
+                        if item.id != items.last?.id {
+                            Rectangle().fill(Theme.Colors.border).frame(height: Theme.Line.border)
+                                .padding(.leading, Theme.Size.control + Theme.Space.s3)
+                        }
+                    }
+                }
+            }
+            .padding(.top, Theme.Space.s5)
+        } else if model.items.isEmpty {
+            Text(model.isToday ? "아직 아무것도 없습니다. 아래 입력창에 할 일을 적어 보세요." : "이날은 기록이 없습니다.")
+                .font(Theme.font(.body))
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .padding(.top, Theme.Space.s5)
+        }
+    }
+}
+
+/// 하루 줄기: 아침·낮·저녁 항목을 한 줄기로 잇고, 지금 위치를 표시한다.
+struct DayFlow: View {
+    let model: TodayModel
+    let onOpen: (ItemID) -> Void
+    let onEdit: (ItemID) -> Void
+
+    private enum Entry {
+        case item(TodayItem, period: String?, isPast: Bool)
+        case gap(isPast: Bool)
+        case now(Date)
+    }
+
+    var body: some View {
+        let entries = Self.entries(model)
+        VStack(spacing: 0) {
+            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                row(entry, isFirst: index == 0, isLast: index == entries.count - 1)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ entry: Entry, isFirst: Bool, isLast: Bool) -> some View {
+        switch entry {
+        case .item(let item, let period, let isPast):
+            HStack(spacing: Theme.Space.s3) {
+                periodLabel(period, color: Theme.Colors.textSecondary)
+                ZStack {
+                    Spine(isPast: isPast, cutTop: isFirst, cutBottom: isLast)
+                    ItemControl(item: item) { model.toggle(item.id) }
+                }
+                RowBody(item: item, today: model.today, isSelected: model.selection == item.id)
+                    .onTapGesture { onOpen(item.id) }
+                    .itemMenu(item, model: model, onEdit: onEdit)
+            }
+        case .gap(let isPast):
+            HStack(spacing: Theme.Space.s3) {
+                periodLabel(nil, color: .clear)
+                Spine(isPast: isPast, cutTop: isFirst, cutBottom: isLast)
+                Spacer(minLength: 0)
+            }
+            .frame(height: Theme.Space.s3)
+        case .now(let date):
+            HStack(spacing: Theme.Space.s3) {
+                periodLabel("지금", color: Theme.Colors.accent)
+                ZStack {
+                    Spine(isPast: true, cutTop: isFirst, cutBottom: true)
+                    Spine(isPast: false, cutTop: true, cutBottom: isLast)
+                    Circle().fill(Theme.Colors.accent).frame(width: Theme.Size.nowDot, height: Theme.Size.nowDot)
+                }
+                HStack(spacing: Theme.Space.s2) {
+                    Text(date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                        .font(Theme.font(.caption, .medium))
+                    Rectangle().fill(Theme.Colors.accent).frame(height: Theme.Size.widthSpine)
+                }
+                .foregroundStyle(Theme.Colors.accent)
+            }
+            .frame(minHeight: Theme.Size.rowSidebar)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("지금 \(date.formatted(date: .omitted, time: .shortened))"))
+        }
+    }
+
+    private func periodLabel(_ text: String?, color: Color) -> some View {
+        Text(text ?? "")
+            .font(Theme.font(.body, .medium))
+            .foregroundStyle(color)
+            .frame(width: Theme.Size.widthPeriod, alignment: .leading)
+            .accessibilityHidden(text == nil)
+    }
+
+    /// 시간대 묶음 사이에 틈을 두고, 지난 항목과 남은 항목 사이에 지금 표시를 끼운다.
+    private static func entries(_ model: TodayModel) -> [Entry] {
+        var result: [Entry] = []
+        var nowPlaced = !model.isToday
+        for period in [Period.morning, .day, .evening] {
+            let items = model.items(in: period)
+            guard !items.isEmpty else { continue }
+            if !result.isEmpty {
+                result.append(.gap(isPast: !nowPlaced))
+            }
+            for (index, item) in items.enumerated() {
+                let isPast = model.isBeforeNow(item)
+                if !nowPlaced, !isPast {
+                    result.append(.now(model.now))
+                    nowPlaced = true
+                }
+                result.append(.item(item, period: index == 0 ? period.title : nil, isPast: isPast))
+            }
+        }
+        if !nowPlaced { result.append(.now(model.now)) }
+        return result
+    }
+}
+
+extension View {
+    /// 오른쪽 클릭(Mac)과 길게 누르기(iPhone)로 여는 메뉴. 습관은 쉼·건너뛰기를 여기서 고른다.
+    func itemMenu(_ item: TodayItem, model: TodayModel, onEdit: @escaping (ItemID) -> Void) -> some View {
+        contextMenu {
+            switch item.id {
+            case .routine(let id):
+                ForEach([RoutineStatus.done, .rest, .skipped, .empty], id: \.self) { status in
+                    Button(StatusText.menu(status)) { model.setStatus(id, to: status) }
+                }
+                Divider()
+            case .task:
+                Button(item.isComplete ? "되돌리기" : "완료") { model.toggle(item.id) }
+                Divider()
+            }
+            Button("고치기") { onEdit(item.id) }
+            Button("지우기", role: .destructive) { model.delete(item.id) }
+        }
+        .accessibilityActions {
+            if case .routine(let id) = item.id {
+                Button("쉼") { model.setStatus(id, to: .rest) }
+                Button("건너뛰기") { model.setStatus(id, to: .skipped) }
+            }
+            Button("고치기") { onEdit(item.id) }
+            Button("지우기") { model.delete(item.id) }
+        }
+    }
+}
+
+extension StatusText {
+    static func menu(_ status: RoutineStatus) -> String {
+        switch status {
+        case .done: "달성"
+        case .rest: "쉼"
+        case .skipped: "건너뛰기"
+        case .empty: "비우기"
+        }
+    }
+}

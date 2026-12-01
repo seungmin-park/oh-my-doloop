@@ -1,0 +1,2 @@
+// Local.xcconfig로 복사해서 쓴다. 무료 계정(Personal Team)의 팀 id를 넣는다.
+DEVELOPMENT_TEAM = ABCDE12345

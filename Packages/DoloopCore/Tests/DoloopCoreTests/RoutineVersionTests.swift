@@ -253,6 +253,19 @@ struct RoutineVersionTests {
         #expect(throws: DoloopError.deleted) { try store.setRoutineStatus(id: routine.id, to: .rest) }
     }
 
+    @Test("지운 습관을 되살리면 오늘부터 다시 나오고 끝나는 날도 돌아온다")
+    func restore() throws {
+        let store = try makeStore()
+        let routine = try store.createRoutine(RoutineDraft(title: "습관", repeatRule: try daily()), startDay: day("2026-11-20"))
+        try store.setRoutineStatus(id: routine.id, to: .done)
+        let previous = try store.deleteRoutine(id: routine.id)
+        #expect(previous == routine)
+        try store.restoreRoutine(previous)
+        #expect(try store.routine(id: routine.id) == routine)
+        #expect(try store.routines(on: store.today()).first?.status == .done)
+        #expect(try store.routines(on: day("2026-11-24")).count == 1)
+    }
+
     @Test("잘못된 습관을 거부한다")
     func validation() throws {
         let store = try makeStore()

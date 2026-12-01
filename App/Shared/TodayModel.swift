@@ -1,0 +1,397 @@
+import DoloopCore
+import Foundation
+import Observation
+
+/// 오늘 화면의 한 줄. 습관과 할 일을 같은 줄기에 놓기 위해 하나로 묶는다.
+struct TodayItem: Identifiable, Hashable {
+    enum Kind: Hashable {
+        case routine(RoutineStatus)
+        case task(isDone: Bool, weight: TaskWeight, dueDay: LogicalDay?)
+    }
+
+    let id: ItemID
+    let kind: Kind
+    let title: String
+    /// 습관은 상황 글, 할 일은 메모 첫 줄.
+    let context: String
+    let schedule: Schedule
+    let createdAt: Date
+
+    var isComplete: Bool {
+        switch kind {
+        case .routine(let status): status != .empty
+        case .task(let isDone, _, _): isDone
+        }
+    }
+}
+
+enum ItemID: Hashable {
+    case routine(String)
+    case task(String)
+}
+
+/// 하루 줄기의 시간대 묶음. 시간을 정하지 않은 항목은 `anytime`.
+enum Period: CaseIterable, Hashable {
+    case morning, day, evening, anytime
+
+    init(_ schedule: Schedule) {
+        switch schedule.band {
+        case .morning: self = .morning
+        case .day: self = .day
+        case .evening: self = .evening
+        case nil: self = .anytime
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .morning: "아침"
+        case .day: "낮"
+        case .evening: "저녁"
+        case .anytime: "언제든"
+        }
+    }
+}
+
+/// 실행 취소할 수 있는 알림 띠.
+struct Toast: Identifiable {
+    let id = UUID()
+    let message: String
+    let undo: (@MainActor () throws -> Void)?
+}
+
+/// 오늘 화면의 상태와 동작. Mac과 iPhone이 같이 쓴다.
+@MainActor @Observable
+final class TodayModel {
+    let store: DoloopStore
+
+    private(set) var day: LogicalDay
+    private(set) var items: [TodayItem] = []
+    private(set) var routines: [String: RoutineOccurrence] = [:]
+    private(set) var tasks: [String: DoloopTask] = [:]
+    private(set) var now: Date
+    /// 화면이 오늘로 알고 있는 날. 새벽 4시를 넘으면 `tick()`이 다음 날로 옮긴다.
+    private(set) var today: LogicalDay
+    var selection: ItemID?
+    private(set) var toast: Toast?
+    var errorMessage: String?
+    /// 창(또는 장면)의 실행 취소 관리자. 등록하면 ⌘Z와 흔들기로도 되돌린다.
+    var undoManager: UndoManager?
+
+    private let clock: () -> Date
+    private let calendar: Calendar
+    /// 이미 되돌린 동작. 알림 띠와 ⌘Z로 같은 동작을 두 번 되돌리지 않게 한다.
+    private var undone = Set<UUID>()
+
+    init(store: DoloopStore, clock: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
+        self.store = store
+        self.clock = clock
+        self.calendar = calendar
+        now = clock()
+        let current = store.today()
+        today = current
+        day = current
+        reload()
+    }
+
+    var isToday: Bool { day == today }
+
+    // MARK: 읽기
+
+    func reload() {
+        do {
+            let occurrences = try store.routines(on: day)
+            var taskRows = try store.tasks(on: day).map { ($0.task, $0.isCompleted) }
+            if isToday {
+                let shown = Set(taskRows.map(\.0.id))
+                taskRows += try store.undatedTasks().filter { !shown.contains($0.id) }.map { ($0, false) }
+            }
+            routines = Dictionary(uniqueKeysWithValues: occurrences.map { ($0.routine.id, $0) })
+            tasks = Dictionary(uniqueKeysWithValues: taskRows.map { ($0.0.id, $0.0) })
+            let routineItems = occurrences.map { occurrence in
+                TodayItem(
+                    id: .routine(occurrence.routine.id),
+                    kind: .routine(occurrence.status),
+                    title: occurrence.version.title,
+                    context: occurrence.version.cue,
+                    schedule: occurrence.version.schedule,
+                    createdAt: occurrence.routine.createdAt
+                )
+            }
+            let taskItems = taskRows.map { task, isDone in
+                TodayItem(
+                    id: .task(task.id),
+                    kind: .task(isDone: isDone, weight: task.weight, dueDay: task.dueDay),
+                    title: task.title,
+                    context: task.note.split(separator: "\n").first.map(String.init) ?? "",
+                    schedule: task.schedule,
+                    createdAt: task.createdAt
+                )
+            }
+            items = (routineItems + taskItems).sorted(by: Self.order)
+            if let selection, !items.contains(where: { $0.id == selection }) {
+                self.selection = nil
+            }
+        } catch {
+            errorMessage = "불러오지 못했습니다: \(error.localizedDescription)"
+        }
+    }
+
+    func items(in period: Period) -> [TodayItem] {
+        items.filter { Period($0.schedule) == period }
+    }
+
+    /// 지금 표시보다 위(이미 지난 쪽)에 놓을 항목인가. 시각이 있으면 시각으로, 시간대만 있으면 그 시간대가 시작됐는지로 본다.
+    func isBeforeNow(_ item: TodayItem) -> Bool {
+        guard isToday else { return day < today }
+        let minutes = minutesFromDayStart(now)
+        switch item.schedule {
+        case .none: return false
+        case .time(let time): return time.minutesFromDayStart <= minutes
+        case .band(let band): return Self.bandStart(band) <= minutes
+        }
+    }
+
+    var routineCount: Int { items.filter { if case .routine = $0.kind { true } else { false } }.count }
+    var routineDoneCount: Int { items.filter { if case .routine(.done) = $0.kind { true } else { false } }.count }
+    var openCount: Int { items.filter { !$0.isComplete }.count }
+
+    /// 지금 표시를 옮기고, 새벽 4시를 넘었으면 오늘로 넘어간다. 오늘을 보고 있었으면 화면도 새 오늘로 옮긴다.
+    func tick() {
+        now = clock()
+        let current = store.today()
+        guard current != today else { return }
+        let wasToday = isToday
+        today = current
+        if wasToday { day = current }
+        if day > today { day = today }
+        reload()
+    }
+
+    func show(day newDay: LogicalDay) {
+        guard newDay <= today else { return }
+        day = newDay
+        selection = nil
+        reload()
+    }
+
+    // MARK: 쓰기
+
+    /// 습관은 빈칸과 달성 사이를, 할 일은 완료와 남음 사이를 오간다.
+    func toggle(_ id: ItemID) {
+        tick()
+        switch id {
+        case .routine(let routineID):
+            let current = routines[routineID]?.status ?? .empty
+            setStatus(routineID, to: current == .empty ? .done : .empty)
+        case .task(let taskID):
+            guard let item = items.first(where: { $0.id == id }), case .task(let isDone, _, _) = item.kind else { return }
+            let day = day
+            perform {
+                if isDone { try store.reopenTask(id: taskID, on: day) } else { try store.completeTask(id: taskID, on: day) }
+            } toast: {
+                Toast(message: "\(item.title): \(isDone ? "되돌렸습니다" : "완료했습니다")") { [store] in
+                    if isDone { try store.completeTask(id: taskID, on: day) } else { try store.reopenTask(id: taskID, on: day) }
+                }
+            }
+        }
+    }
+
+    func setStatus(_ routineID: String, to status: RoutineStatus) {
+        tick()
+        guard let occurrence = routines[routineID], occurrence.status != status else { return }
+        let before = occurrence.status
+        let day = day
+        selection = .routine(routineID)
+        perform {
+            try store.setRoutineStatus(id: routineID, on: day, to: status)
+        } toast: {
+            Toast(message: "\(occurrence.version.title): \(Self.statusDone(status))") { [store] in
+                try store.setRoutineStatus(id: routineID, on: day, to: before)
+            }
+        }
+    }
+
+    /// 입력창의 한 줄을 더한다. `~`로 시작하면 습관, 아니면 오늘 할 일.
+    @discardableResult
+    func add(_ raw: String) -> Bool {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isHabit = text.hasPrefix("~")
+        let title = isHabit ? String(text.dropFirst()).trimmingCharacters(in: .whitespaces) : text
+        guard !title.isEmpty else { return false }
+        tick()
+        if !isToday { show(day: today) }
+        var created: ItemID?
+        perform {
+            if isHabit {
+                let routine = try store.createRoutine(RoutineDraft(title: title, repeatRule: try RepeatRule(.everyDays(1))))
+                created = .routine(routine.id)
+            } else {
+                let task = try store.createTask(TaskDraft(title: title, dueDay: today))
+                created = .task(task.id)
+            }
+        } toast: {
+            Toast(message: "\(Josa.eulReul(title)) 추가했습니다") { [store] in
+                switch created {
+                case .routine(let id): try store.deleteRoutine(id: id)
+                case .task(let id): try store.deleteTask(id: id)
+                case nil: break
+                }
+            }
+        }
+        if let created { selection = created }
+        return created != nil
+    }
+
+    func delete(_ id: ItemID) {
+        tick()
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        // 습관은 오늘부터 사라지고 지난날 기록은 남으므로, 지난날 화면에서 지우면 행이 그대로 보인다.
+        if case .routine = id, !isToday {
+            errorMessage = "습관은 오늘 화면에서 지울 수 있습니다"
+            return
+        }
+        var previous: Routine?
+        perform {
+            switch id {
+            case .routine(let routineID): previous = try store.deleteRoutine(id: routineID)
+            case .task(let taskID): try store.deleteTask(id: taskID)
+            }
+        } toast: {
+            Toast(message: "\(Josa.eulReul(item.title)) 지웠습니다") { [store] in
+                switch id {
+                case .routine: if let previous { try store.restoreRoutine(previous) }
+                case .task(let taskID): try store.restoreTask(id: taskID)
+                }
+            }
+        }
+    }
+
+    /// 할 일을 고친다. 바뀐 필드만 저장하고, 되돌릴 때도 그 필드만 되돌린다.
+    func save(task id: String, _ form: TaskForm) {
+        guard let current = tasks[id] else { return }
+        let patch = form.patch(from: current)
+        guard patch != TaskPatch() else { return }
+        let undo = form.revert(to: current)
+        perform {
+            try store.updateTask(id: id, patch)
+        } toast: {
+            Toast(message: "저장했습니다") { [store] in
+                try store.updateTask(id: id, undo)
+            }
+        }
+    }
+
+    /// 습관을 고친다. 고친 내용은 내일부터 적용되어 오늘까지의 기록은 그대로다.
+    func save(routine id: String, _ form: RoutineForm) {
+        do {
+            guard let latest = try store.versions(ofRoutine: id).last else { return }
+            let patch = try form.patch(from: latest)
+            guard patch != RoutinePatch() else { return }
+            perform {
+                try store.updateRoutine(id: id, patch)
+            } toast: {
+                Toast(message: "저장했습니다. 내일부터 적용됩니다", undo: nil)
+            }
+        } catch {
+            errorMessage = Self.message(for: error)
+        }
+    }
+
+    func latestVersion(ofRoutine id: String) -> RoutineVersion? {
+        try? store.versions(ofRoutine: id).last
+    }
+
+    /// 알림 띠의 "실행 취소". 같은 동작이 ⌘Z 기록 맨 위에 있으면 그쪽으로 되돌려 기록에서도 빠지게 한다.
+    func undo() {
+        guard let toast, let undo = toast.undo else { return }
+        if let undoManager, undoManager.canUndo, undoManager.undoActionName == toast.message {
+            undoManager.undo()
+        } else {
+            apply(undo, id: toast.id)
+        }
+    }
+
+    private func apply(_ undo: @MainActor () throws -> Void, id: UUID) {
+        guard undone.insert(id).inserted else { return }
+        if toast?.id == id { toast = nil }
+        do {
+            try undo()
+        } catch {
+            errorMessage = Self.message(for: error)
+        }
+        reload()
+    }
+
+    func dismissToast(_ id: Toast.ID) {
+        if toast?.id == id { toast = nil }
+    }
+
+    // MARK: 내부
+
+    private func perform(_ change: () throws -> Void, toast makeToast: () -> Toast) {
+        do {
+            try change()
+            let made = makeToast()
+            toast = made
+            if let undo = made.undo {
+                undoManager?.registerUndo(withTarget: self) { model in
+                    MainActor.assumeIsolated { model.apply(undo, id: made.id) }
+                }
+                undoManager?.setActionName(made.message)
+            }
+        } catch {
+            errorMessage = Self.message(for: error)
+        }
+        reload()
+    }
+
+    static func message(for error: Error) -> String {
+        switch error as? DoloopError {
+        case .emptyTitle: "이름을 입력하세요"
+        case .futureDay: "아직 오지 않은 날은 기록할 수 없습니다"
+        case .beforeStart: "습관을 만들기 전 날짜입니다"
+        case .notScheduled: "그날 할 일이 아닙니다"
+        case .repeatNeedsDueDay: "반복하는 일은 마감을 비울 수 없습니다"
+        case .deleted, .notFound: "이미 지운 항목입니다"
+        default: "저장하지 못했습니다: \(error.localizedDescription)"
+        }
+    }
+
+    static func statusDone(_ status: RoutineStatus) -> String {
+        switch status {
+        case .done: "달성했습니다"
+        case .rest: "쉬는 날로 표시했습니다"
+        case .skipped: "건너뛰었습니다"
+        case .empty: "비웠습니다"
+        }
+    }
+
+    private static func order(_ a: TodayItem, _ b: TodayItem) -> Bool {
+        (sortMinutes(a.schedule), a.createdAt, a.title) < (sortMinutes(b.schedule), b.createdAt, b.title)
+    }
+
+    /// 시각이 있으면 그 시각, 시간대만 있으면 시간대 시작, 없으면 맨 뒤.
+    private static func sortMinutes(_ schedule: Schedule) -> Int {
+        switch schedule {
+        case .none: Int.max
+        case .band(let band): bandStart(band)
+        case .time(let time): time.minutesFromDayStart
+        }
+    }
+
+    /// 새벽 4시부터 센 분. 아침 4시, 낮 12시, 저녁 18시에 시작한다.
+    static func bandStart(_ band: TimeBand) -> Int {
+        switch band {
+        case .morning: 0
+        case .day: 8 * 60
+        case .evening: 14 * 60
+        }
+    }
+
+    func minutesFromDayStart(_ date: Date) -> Int {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        let minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        return (minutes - DayBoundary.startHour * 60 + 24 * 60) % (24 * 60)
+    }
+}
