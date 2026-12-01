@@ -139,14 +139,32 @@ extension DoloopStore {
     }
 
     /// 앞으로는 나오지 않게 하고, 어제까지의 기록은 지난 날짜 조회에 남긴다.
-    public func deleteRoutine(id: String) throws {
+    /// - Returns: 지우기 전의 습관. 실행 취소 때 `restoreRoutine(_:)`에 넘긴다.
+    @discardableResult
+    public func deleteRoutine(id: String) throws -> Routine {
         let yesterday = today().adding(days: -1)
-        try write { db, log in
+        return try write { db, log in
             let routine = try activeRoutine(db, id: id)
             let finish = min(routine.finishDay ?? yesterday, yesterday)
             try log.apply(db, .routine, id: id, fields: [
                 "finish_day": finish.description.databaseValue,
                 "deleted_at": log.now.databaseValue,
+            ])
+            return routine
+        }
+    }
+
+    /// 지운 습관을 지우기 전의 끝나는 날과 함께 되살린다. 실행 취소에 쓴다.
+    public func restoreRoutine(_ previous: Routine) throws {
+        try write { db, log in
+            guard let row = try Row.fetchOne(db, sql: "SELECT deleted_at FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [previous.id]) else {
+                throw DoloopError.notFound
+            }
+            let deletedAt: Int64? = row["deleted_at"]
+            guard deletedAt != nil else { return }
+            try log.apply(db, .routine, id: previous.id, fields: [
+                "finish_day": previous.finishDay?.description.databaseValue ?? .null,
+                "deleted_at": .null,
             ])
         }
     }

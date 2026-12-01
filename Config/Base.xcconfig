@@ -1,0 +1,2 @@
+// 모든 타깃의 공통 설정. 서명 팀처럼 사람마다 다른 값은 Local.xcconfig(저장소에 넣지 않음)에 둔다.
+#include? "Local.xcconfig"

@@ -1,0 +1,236 @@
+import CoreText
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// `design/tokens.css`의 값을 같은 이름으로 옮긴 것. 화면과 부품은 여기 값만 쓴다.
+enum Theme {
+    // MARK: 색 (라이트, 다크)
+
+    enum Colors {
+        // 배경 세 단계
+        static let bgWindow = Color(light: 0xF5F4F6, dark: 0x201E24)
+        static let bgPane = Color(light: 0xFBFAFC, dark: 0x26242A)
+        static let bgRaised = Color(light: 0xFFFFFF, dark: 0x302D36)
+
+        // 글자
+        static let textPrimary = Color(light: 0x25212A, dark: 0xF0EDF2)
+        static let textSecondary = Color(light: 0x57505E, dark: 0xBDB6C3)
+        static let textTertiary = Color(light: 0x696270, dark: 0xA49DAB)
+
+        // 선. strong은 체크박스처럼 알아봐야 하는 조작부 테두리에 쓴다.
+        static let border = Color(light: 0xE9E6EB, dark: 0x37343C)
+        static let borderStrong = Color(light: 0x868090, dark: 0x857E8D)
+
+        // 강조색은 하나. 주 버튼, 고른 항목, 오늘 날짜, 포커스에 쓴다.
+        static let accent = Color(light: 0x0A6A8F, dark: 0x74C7E6)
+        static let onAccent = Color(light: 0xFFFFFF, dark: 0x0E2630)
+        static let accentSoft = Color(light: 0xE0EEF4, dark: 0x233A44)
+
+        // 상태. 신호등과 행 상태가 같은 색을 쓴다. 모양과 함께 표시한다.
+        static let statusDone = Color(light: 0x1F7A4D, dark: 0x5CC98F)
+        static let statusPartial = Color(light: 0x8F6400, dark: 0xE0B04A)
+        static let statusMissed = Color(light: 0xC2382E, dark: 0xF0806F)
+        static let statusRest = Color(light: 0x4F6D8F, dark: 0x8FA9C7)
+        static let statusSkipped = Color(light: 0x696270, dark: 0xA49DAB)
+        static let onStatus = Color(light: 0xFFFFFF, dark: 0x201E24)
+
+        static let overlay = Color(light: 0x25212A, lightOpacity: 0.28, dark: 0x000000, darkOpacity: 0.52)
+        static let shadow = Color(light: 0x25212A, lightOpacity: 0.16, dark: 0x000000, darkOpacity: 0.48)
+    }
+
+    // MARK: 글꼴
+
+    enum Weight {
+        case regular, medium
+
+        var postScriptName: String {
+            switch self {
+            case .regular: "Pretendard-Regular"
+            case .medium: "Pretendard-Medium"
+            }
+        }
+    }
+
+    /// 글자 크기와 줄 높이.
+    enum TextStyle {
+        case caption, body, rowTitle, popoverTitle, largeTitle, timer, screenTitle, stat
+
+        var size: CGFloat {
+            switch self {
+            case .caption: 11
+            case .body: 13
+            case .rowTitle: 14
+            case .popoverTitle: 16
+            case .largeTitle: 28
+            case .timer: 48
+            case .screenTitle: 20
+            case .stat: 28
+            }
+        }
+
+        var lineHeight: CGFloat {
+            switch self {
+            case .caption: 16
+            case .body: 20
+            case .rowTitle: 20
+            case .popoverTitle: 24
+            case .largeTitle: 36
+            case .timer: 56
+            case .screenTitle: 28
+            case .stat: 36
+            }
+        }
+
+        /// 글자 크기 설정(Dynamic Type)을 따라 커지는 기준.
+        var relative: Font.TextStyle {
+            switch self {
+            case .caption: .caption
+            case .body: .body
+            case .rowTitle: .body
+            case .popoverTitle: .headline
+            case .largeTitle, .stat: .largeTitle
+            case .timer: .largeTitle
+            case .screenTitle: .title2
+            }
+        }
+    }
+
+    static func font(_ style: TextStyle, _ weight: Weight = .regular) -> Font {
+        .custom(weight.postScriptName, size: style.size, relativeTo: style.relative)
+    }
+
+    /// 앱 번들의 프리텐다드를 등록한다. 앱이 켜질 때 한 번 부른다.
+    static func registerFonts() {
+        for name in ["Pretendard-Regular", "Pretendard-Medium"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "otf") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }
+
+    // MARK: 간격
+
+    enum Space {
+        static let s1: CGFloat = 4
+        static let s2: CGFloat = 8
+        static let s3: CGFloat = 12
+        static let s4: CGFloat = 16
+        static let s5: CGFloat = 20
+    }
+
+    // MARK: 아이콘
+
+    enum Icon {
+        static let row: CGFloat = 14
+        static let sidebar: CGFloat = 20
+        static let button: CGFloat = 24
+        static let topbar: CGFloat = 28
+    }
+
+    // MARK: 조작부, 행, 창 구조, 작은 표시
+
+    enum Size {
+        static let control: CGFloat = 18
+        static let controlMark: CGFloat = 9
+        static let widthRestMark: CGFloat = 8
+        static let chip: CGFloat = 28
+        static let rowList: CGFloat = 38
+        static let rowListTwoLine: CGFloat = 58
+        static let rowSidebar: CGFloat = 32
+        static let rowCommand: CGFloat = 40
+
+        static let topbar: CGFloat = 48
+        static let widthSidebar: CGFloat = 220
+        static let widthPopover: CGFloat = 216
+        static let widthDetail: CGFloat = 280
+        static let tabbar: CGFloat = 56
+
+        static let dot: CGFloat = 6
+        static let badge: CGFloat = 20
+        static let day: CGFloat = 28
+        static let nowDot: CGFloat = 10
+        static let sheetHandle: CGFloat = 36
+        static let touch: CGFloat = 44
+
+        static let widthPeriod: CGFloat = 40
+        static let widthWeek: CGFloat = 300
+        static let widthSpine: CGFloat = 2
+
+        static let widthForm: CGFloat = 520
+        static let widthFormLabel: CGFloat = 80
+
+        // Mac 창 기본 크기(목업 기기 크기와 같다)
+        static let macWindowWidth: CGFloat = 1120
+        static let macWindowHeight: CGFloat = 760
+        static let heightWindowMin: CGFloat = 520
+    }
+
+    // MARK: 모서리, 선, 움직임
+
+    enum Radius {
+        static let control: CGFloat = 4
+        static let row: CGFloat = 6
+        static let raised: CGFloat = 10
+        static let full: CGFloat = 999
+    }
+
+    enum Line {
+        static let border: CGFloat = 1
+        static let focusRing: CGFloat = 2
+    }
+
+    enum Shadow {
+        static let raisedRadius: CGFloat = 16
+        static let raisedY: CGFloat = 4
+    }
+
+    enum Motion {
+        static let fast: Double = 0.12
+    }
+}
+
+extension Color {
+    /// 라이트·다크 두 값을 가진 색. 시스템 모양을 따라 바뀐다.
+    init(light: UInt32, lightOpacity: Double = 1, dark: UInt32, darkOpacity: Double = 1) {
+        #if canImport(UIKit)
+        self.init(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(rgb: dark, alpha: darkOpacity)
+                : UIColor(rgb: light, alpha: lightOpacity)
+        })
+        #else
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(rgb: dark, alpha: darkOpacity)
+                : NSColor(rgb: light, alpha: lightOpacity)
+        })
+        #endif
+    }
+}
+
+#if canImport(UIKit)
+private extension UIColor {
+    convenience init(rgb: UInt32, alpha: Double) {
+        self.init(
+            red: CGFloat((rgb >> 16) & 0xFF) / 255,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255,
+            alpha: alpha
+        )
+    }
+}
+#else
+private extension NSColor {
+    convenience init(rgb: UInt32, alpha: Double) {
+        self.init(
+            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255,
+            alpha: alpha
+        )
+    }
+}
+#endif

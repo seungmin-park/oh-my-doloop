@@ -1,0 +1,243 @@
+import DoloopCore
+import Foundation
+import Testing
+
+private let seoul = TimeZone(identifier: "Asia/Seoul")!
+
+/// 테스트에서 시각을 옮기는 시계.
+private final class Clock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+
+    init(_ text: String) { current = Clock.instant(text) }
+
+    var now: Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    func set(_ text: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        current = Clock.instant(text)
+    }
+
+    /// `2026-11-23 17:40`을 서울 시각으로 읽는다.
+    static func instant(_ text: String) -> Date {
+        let parts = text.split(separator: " ")
+        let date = parts[0].split(separator: "-").map { Int($0)! }
+        let time = parts[1].split(separator: ":").map { Int($0)! }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = seoul
+        return calendar.date(from: DateComponents(year: date[0], month: date[1], day: date[2], hour: time[0], minute: time[1]))!
+    }
+}
+
+@MainActor
+private func makeModel(_ clock: Clock) throws -> TodayModel {
+    let store = try DoloopStore(path: nil, deviceID: "test", timeZone: { seoul }, clock: { clock.now })
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = seoul
+    return TodayModel(store: store, clock: { clock.now }, calendar: calendar)
+}
+
+private func day(_ text: String) -> LogicalDay { LogicalDay(text)! }
+
+@MainActor
+@Suite("오늘 화면")
+struct TodayModelTests {
+    @Test("새벽 4시를 넘기면 오늘로 넘어가고 새 날에 기록한다")
+    func rollover() throws {
+        let clock = Clock("2026-11-23 03:50")
+        let model = try makeModel(clock)
+        #expect(model.day == day("2026-11-22"))
+        #expect(model.add("~스트레칭"))
+        guard case .routine(let id) = model.selection else { Issue.record("습관이 골라지지 않음"); return }
+
+        clock.set("2026-11-23 04:10")
+        model.tick()
+        #expect(model.day == day("2026-11-23"))
+        #expect(model.isToday)
+
+        model.toggle(.routine(id))
+        #expect(try model.store.record(ofRoutine: id, on: day("2026-11-23"))?.status == .done)
+        #expect(try model.store.record(ofRoutine: id, on: day("2026-11-22")) == nil)
+    }
+
+    @Test("지난날을 보던 중이면 날이 바뀌어도 그날을 계속 보여 준다")
+    func rolloverWhileViewingPast() throws {
+        let clock = Clock("2026-11-23 23:50")
+        let model = try makeModel(clock)
+        model.show(day: day("2026-11-21"))
+        clock.set("2026-11-24 04:01")
+        model.tick()
+        #expect(model.day == day("2026-11-21"))
+        #expect(model.today == day("2026-11-24"))
+        #expect(!model.isToday)
+    }
+
+    @Test("물결표로 시작하면 습관, 아니면 오늘 할 일로 더한다")
+    func add() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        #expect(model.add("  빨래 개기 "))
+        #expect(model.add("~ 스트레칭"))
+        #expect(!model.add("   "))
+        #expect(!model.add("~"))
+        let titles = model.items.map(\.title)
+        #expect(titles.contains("빨래 개기"))
+        #expect(titles.contains("스트레칭"))
+        let task = model.tasks.values.first { $0.title == "빨래 개기" }
+        #expect(task?.dueDay == day("2026-11-23"))
+        #expect(model.routines.values.contains { $0.version.title == "스트레칭" })
+    }
+
+    @Test("알림 띠와 ⌘Z로 같은 동작을 두 번 되돌리지 않는다")
+    func undoOnce() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        model.undoManager = manager
+        manager.beginUndoGrouping()
+        #expect(model.add("빨래 개기"))
+        manager.endUndoGrouping()
+
+        manager.undo()
+        #expect(model.items.isEmpty)
+        model.undo()
+        #expect(model.errorMessage == nil)
+        #expect(model.items.isEmpty)
+    }
+
+    @Test("알림 띠로 되돌리면 ⌘Z 기록에서도 빠진다")
+    func toastUndoClearsManager() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        model.undoManager = manager
+        manager.beginUndoGrouping()
+        #expect(model.add("빨래 개기"))
+        manager.endUndoGrouping()
+        model.undo()
+        #expect(model.items.isEmpty)
+        #expect(!manager.canUndo)
+    }
+
+    @Test("지난날 화면에서는 습관을 지우지 않는다")
+    func noRoutineDeleteInPast() throws {
+        let clock = Clock("2026-11-23 17:40")
+        let model = try makeModel(clock)
+        model.add("~일기")
+        guard case .routine(let id) = model.selection else { Issue.record("습관 없음"); return }
+        clock.set("2026-11-24 09:00")
+        model.tick()
+        model.show(day: LogicalDay("2026-11-23")!)
+        model.delete(.routine(id))
+        #expect(model.errorMessage != nil)
+        #expect(try model.store.routine(id: id) != nil)
+    }
+
+    @Test("새벽 4시 직후 체크는 tick을 기다리지 않고 새 날에 들어간다")
+    func writeAfterBoundary() throws {
+        let clock = Clock("2026-11-23 03:59")
+        let model = try makeModel(clock)
+        model.add("~물 마시기")
+        guard case .routine(let id) = model.selection else { Issue.record("습관 없음"); return }
+        clock.set("2026-11-23 04:00")
+        model.toggle(.routine(id))
+        #expect(try model.store.record(ofRoutine: id, on: LogicalDay("2026-11-23")!)?.status == .done)
+    }
+
+    @Test("지운 습관을 되돌리면 오늘 기록과 함께 돌아온다")
+    func deleteUndo() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        model.add("~일기")
+        guard case .routine(let id) = model.selection else { Issue.record("습관 없음"); return }
+        model.setStatus(id, to: .rest)
+        model.delete(.routine(id))
+        #expect(model.routines[id] == nil)
+        model.undo()
+        #expect(model.routines[id]?.status == .rest)
+    }
+
+    @Test("상태를 바꾼 뒤 되돌리면 이전 상태로 돌아간다")
+    func statusUndo() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        model.add("~달리기")
+        guard case .routine(let id) = model.selection else { Issue.record("습관 없음"); return }
+        model.setStatus(id, to: .skipped)
+        model.setStatus(id, to: .done)
+        model.undo()
+        #expect(model.routines[id]?.status == .skipped)
+    }
+
+    @Test("지금 표시는 시각이나 시간대 시작이 지난 항목 아래에 온다")
+    func nowPosition() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        let item = { (schedule: Schedule) in
+            TodayItem(id: .task("x"), kind: .task(isDone: false, weight: .light, dueDay: nil), title: "x", context: "", schedule: schedule, createdAt: Date())
+        }
+        #expect(model.isBeforeNow(item(.band(.morning))))
+        #expect(model.isBeforeNow(item(.band(.day))))
+        #expect(!model.isBeforeNow(item(.band(.evening))))
+        #expect(model.isBeforeNow(item(.time(WallTime(hour: 17, minute: 40)!))))
+        #expect(!model.isBeforeNow(item(.time(WallTime(hour: 18, minute: 30)!))))
+        #expect(!model.isBeforeNow(item(.none)))
+    }
+
+    @Test("새벽 1시의 지금은 저녁 시간대 끝이다")
+    func nowAfterMidnight() throws {
+        let model = try makeModel(Clock("2026-11-24 01:00"))
+        #expect(model.minutesFromDayStart(Clock.instant("2026-11-24 01:00")) == 21 * 60)
+        let late = TodayItem(id: .task("x"), kind: .task(isDone: false, weight: .light, dueDay: nil), title: "x", context: "", schedule: .time(WallTime(hour: 0, minute: 30)!), createdAt: Date())
+        #expect(model.isBeforeNow(late))
+    }
+
+    @Test("할 일 폼은 바꾼 필드만 저장하고 그 필드만 되돌린다")
+    func taskFormPatch() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        model.add("장보기")
+        guard case .task(let id) = model.selection, let task = model.tasks[id] else { Issue.record("할 일 없음"); return }
+        var form = TaskForm(task)
+        form.weight = .heavy
+        #expect(form.patch() == TaskPatch(weight: .heavy))
+        #expect(form.revert() == TaskPatch(weight: .light))
+        model.save(task: id, form)
+        #expect(model.tasks[id]?.weight == .heavy)
+        model.undo()
+        #expect(model.tasks[id]?.weight == .light)
+    }
+
+    @Test("폼을 연 뒤 다른 곳에서 고친 필드는 저장할 때 덮지 않는다")
+    func formKeepsOtherEdits() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        model.add("장보기")
+        guard case .task(let id) = model.selection, let task = model.tasks[id] else { Issue.record("할 일 없음"); return }
+        var form = TaskForm(task)
+        try model.store.updateTask(id: id, TaskPatch(note: "다른 창에서 쓴 메모"))
+        model.reload()
+        form.title = "장보기 목록"
+        model.save(task: id, form)
+        #expect(model.tasks[id]?.title == "장보기 목록")
+        #expect(model.tasks[id]?.note == "다른 창에서 쓴 메모")
+    }
+
+    @Test("어제 끝내지 못한 일은 오늘 화면에 남는다")
+    func overdueStays() throws {
+        let clock = Clock("2026-11-23 17:40")
+        let model = try makeModel(clock)
+        model.add("세금 자료")
+        clock.set("2026-11-24 09:00")
+        model.tick()
+        #expect(model.items.map(\.title) == ["세금 자료"])
+        model.show(day: LogicalDay("2026-11-23")!)
+        #expect(model.items.map(\.title) == ["세금 자료"])
+    }
+
+    @Test("받침에 맞춰 을·를을 붙인다")
+    func josa() {
+        #expect(Josa.eulReul("빨래 개기") == "빨래 개기를")
+        #expect(Josa.eulReul("스트레칭") == "스트레칭을")
+        #expect(Josa.eulReul("Run") == "Run를")
+    }
+}

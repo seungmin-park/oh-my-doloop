@@ -110,6 +110,18 @@ extension DoloopStore {
         }
     }
 
+    /// 지운 일을 되살린다. 실행 취소에 쓴다. 지운 표시도 필드 하나라서 다른 기기와 합칠 때 나중 것이 이긴다.
+    public func restoreTask(id: String) throws {
+        try write { db, log in
+            guard let row = try Row.fetchOne(db, sql: "SELECT deleted_at FROM task WHERE id = ? AND \(Self.taskComplete)", arguments: [id]) else {
+                throw DoloopError.notFound
+            }
+            let deletedAt: Int64? = row["deleted_at"]
+            guard deletedAt != nil else { return }
+            try log.apply(db, .task, id: id, fields: ["deleted_at": .null])
+        }
+    }
+
     public func task(id: String) throws -> DoloopTask? {
         try dbQueue.read { db in
             guard let row = try Row.fetchOne(db, sql: "SELECT * FROM task WHERE id = ? AND deleted_at IS NULL AND \(Self.taskComplete)", arguments: [id]) else {
@@ -142,6 +154,20 @@ extension DoloopStore {
                 return TaskOccurrence(task: task, day: day, isCompleted: completed)
             }
             .sorted(by: Self.taskOrder)
+        }
+    }
+
+    /// 마감이 그날보다 앞서고 아직 끝내지 않은 한 번 하는 일. 오늘 화면에 남겨 두기 위해 쓴다.
+    public func overdueTasks(before day: LogicalDay) throws -> [DoloopTask] {
+        try dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT * FROM task
+                WHERE deleted_at IS NULL AND repeat_rule IS NULL AND completed_day IS NULL
+                  AND due_day IS NOT NULL AND due_day < ? AND \(Self.taskComplete)
+                """, arguments: [day.description])
+            return try rows.map(Self.decodeTask).sorted {
+                ($0.dueDay!, $0.schedule.sortPosition, $0.createdAt, $0.id) < ($1.dueDay!, $1.schedule.sortPosition, $1.createdAt, $1.id)
+            }
         }
     }
 

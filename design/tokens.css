@@ -90,6 +90,9 @@
 
   /* 조작부와 행 */
   --size-control: 18px;
+  /* 상태 버튼·체크박스 안의 체크 표시 크기와 쉼 표시 막대 너비 */
+  --size-control-mark: 9px;
+  --width-rest-mark: 8px;
   --size-chip: 28px;
   --row-list: 38px;
   --row-list-two-line: 58px;
@@ -125,6 +128,7 @@
   --width-palette: 520px;
   --width-quick-add: 440px;
   --width-form: 520px;
+  --width-form-label: 80px;
 
   /* 캘린더와 집중 */
   --size-calendar-slot: 16px;
@@ -136,6 +140,8 @@
   /* 목업 기기 크기 */
   --mock-mac-width: 1120px;
   --mock-mac-height: 760px;
+  /* Mac 앱 창의 가장 작은 높이 */
+  --height-window-min: 520px;
   --mock-phone-width: 390px;
   --mock-phone-height: 844px;
 
