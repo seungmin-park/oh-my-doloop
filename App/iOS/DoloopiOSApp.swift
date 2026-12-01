@@ -9,8 +9,8 @@ struct DoloopiOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootGate { model in
-                PhoneRootView(model: model)
+            RootGate { model, sync in
+                PhoneRootView(model: model, sync: sync)
             }
         }
     }

@@ -3,14 +3,15 @@ import SwiftUI
 
 /// 저장소를 연 뒤 화면을 보여 준다. 열지 못하면 이유를 보여 준다.
 struct RootGate<Content: View>: View {
-    @State private var result: Result<TodayModel, Error>?
-    @ViewBuilder let content: (TodayModel) -> Content
+    @State private var result: Result<(TodayModel, SyncController), Error>?
+    @ViewBuilder let content: (TodayModel, SyncController) -> Content
 
     var body: some View {
         Group {
             switch result {
-            case .success(let model):
-                content(model)
+            case .success(let (model, sync)):
+                content(model, sync)
+                    .task { await sync.runPeriodically() }
             case .failure(let error):
                 Text("데이터를 열지 못했습니다: \(error.localizedDescription)")
                     .font(Theme.font(.body))
@@ -22,7 +23,10 @@ struct RootGate<Content: View>: View {
         }
         .task {
             guard result == nil else { return }
-            result = Result { TodayModel(store: try AppStore.open()) }
+            result = Result {
+                let model = TodayModel(store: try AppStore.open())
+                return (model, SyncController(model: model))
+            }
         }
     }
 }
@@ -44,6 +48,7 @@ struct ErrorAlert: ViewModifier {
 /// 1분마다 지금 표시를 옮기고, 앱이 앞으로 오면 다시 읽는다.
 struct Ticker: ViewModifier {
     let model: TodayModel
+    let sync: SyncController
     @Environment(\.scenePhase) private var phase
 
     func body(content: Content) -> some View {
@@ -58,6 +63,7 @@ struct Ticker: ViewModifier {
                 if now == .active {
                     model.tick()
                     model.reload()
+                    sync.syncNow()
                 }
             }
     }

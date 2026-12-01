@@ -77,6 +77,8 @@ final class TodayModel {
     var errorMessage: String?
     /// 창(또는 장면)의 실행 취소 관리자. 등록하면 ⌘Z와 흔들기로도 되돌린다.
     var undoManager: UndoManager?
+    /// 이 기기에서 무언가를 고친 뒤 부른다. 동기화가 잠깐 뒤 보내도록 쓴다.
+    var onLocalChange: (() -> Void)?
 
     private let clock: () -> Date
     private let calendar: Calendar
@@ -318,6 +320,7 @@ final class TodayModel {
         if toast?.id == id { toast = nil }
         do {
             try undo()
+            onLocalChange?()
         } catch {
             errorMessage = Self.message(for: error)
         }
@@ -341,6 +344,7 @@ final class TodayModel {
                 }
                 undoManager?.setActionName(made.message)
             }
+            onLocalChange?()
         } catch {
             errorMessage = Self.message(for: error)
         }
