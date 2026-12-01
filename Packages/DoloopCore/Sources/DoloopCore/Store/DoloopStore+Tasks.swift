@@ -157,6 +157,20 @@ extension DoloopStore {
         }
     }
 
+    /// 마감이 그날보다 앞서고 아직 끝내지 않은 한 번 하는 일. 오늘 화면에 남겨 두기 위해 쓴다.
+    public func overdueTasks(before day: LogicalDay) throws -> [DoloopTask] {
+        try dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT * FROM task
+                WHERE deleted_at IS NULL AND repeat_rule IS NULL AND completed_day IS NULL
+                  AND due_day IS NOT NULL AND due_day < ? AND \(Self.taskComplete)
+                """, arguments: [day.description])
+            return try rows.map(Self.decodeTask).sorted {
+                ($0.dueDay!, $0.schedule.sortPosition, $0.createdAt, $0.id) < ($1.dueDay!, $1.schedule.sortPosition, $1.createdAt, $1.id)
+            }
+        }
+    }
+
     /// 날짜가 없고 아직 끝내지 않은 일.
     public func undatedTasks() throws -> [DoloopTask] {
         try dbQueue.read { db in

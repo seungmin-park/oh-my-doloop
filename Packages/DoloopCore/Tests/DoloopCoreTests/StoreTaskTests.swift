@@ -57,6 +57,20 @@ struct StoreTaskTests {
         #expect(throws: DoloopError.notFound) { try store.restoreTask(id: "없음") }
     }
 
+    @Test("마감이 지나고 남은 한 번 하는 일만 지난 일로 읽는다")
+    func overdue() throws {
+        let store = try makeStore()
+        let late = try store.createTask(TaskDraft(title: "늦은 일", dueDay: day("2026-11-20")))
+        let done = try store.createTask(TaskDraft(title: "끝낸 일", dueDay: day("2026-11-21")))
+        try store.completeTask(id: done.id, on: day("2026-11-22"))
+        _ = try store.createTask(TaskDraft(title: "오늘 일", dueDay: day("2026-11-23")))
+        _ = try store.createTask(TaskDraft(title: "반복", dueDay: day("2026-11-20"), repeatRule: try daily()))
+        _ = try store.createTask(TaskDraft(title: "날짜 없음"))
+        let gone = try store.createTask(TaskDraft(title: "지운 일", dueDay: day("2026-11-19")))
+        try store.deleteTask(id: gone.id)
+        #expect(try store.overdueTasks(before: day("2026-11-23")).map(\.id) == [late.id])
+    }
+
     @Test("없는 일은 찾지 못한다")
     func missing() throws {
         let store = try makeStore()

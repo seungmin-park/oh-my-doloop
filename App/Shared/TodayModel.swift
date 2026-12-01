@@ -103,8 +103,10 @@ final class TodayModel {
             let occurrences = try store.routines(on: day)
             var taskRows = try store.tasks(on: day).map { ($0.task, $0.isCompleted) }
             if isToday {
+                // 마감이 지난 일과 날짜 없는 일도 끝낼 때까지 오늘에 남긴다.
                 let shown = Set(taskRows.map(\.0.id))
-                taskRows += try store.undatedTasks().filter { !shown.contains($0.id) }.map { ($0, false) }
+                let extra = try store.overdueTasks(before: day) + store.undatedTasks()
+                taskRows += extra.filter { !shown.contains($0.id) }.map { ($0, false) }
             }
             routines = Dictionary(uniqueKeysWithValues: occurrences.map { ($0.routine.id, $0) })
             tasks = Dictionary(uniqueKeysWithValues: taskRows.map { ($0.0.id, $0.0) })
@@ -267,12 +269,12 @@ final class TodayModel {
         }
     }
 
-    /// 할 일을 고친다. 바뀐 필드만 저장하고, 되돌릴 때도 그 필드만 되돌린다.
+    /// 할 일을 고친다. 폼을 열 때와 비교해 사용자가 바꾼 필드만 저장하고, 되돌릴 때도 그 필드만 되돌린다.
+    /// 그 사이 다른 창이나 기기가 고친 필드는 건드리지 않는다.
     func save(task id: String, _ form: TaskForm) {
-        guard let current = tasks[id] else { return }
-        let patch = form.patch(from: current)
+        let patch = form.patch()
         guard patch != TaskPatch() else { return }
-        let undo = form.revert(to: current)
+        let undo = form.revert()
         perform {
             try store.updateTask(id: id, patch)
         } toast: {
@@ -285,8 +287,7 @@ final class TodayModel {
     /// 습관을 고친다. 고친 내용은 내일부터 적용되어 오늘까지의 기록은 그대로다.
     func save(routine id: String, _ form: RoutineForm) {
         do {
-            guard let latest = try store.versions(ofRoutine: id).last else { return }
-            let patch = try form.patch(from: latest)
+            let patch = try form.patch()
             guard patch != RoutinePatch() else { return }
             perform {
                 try store.updateRoutine(id: id, patch)

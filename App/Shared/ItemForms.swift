@@ -1,8 +1,10 @@
 import DoloopCore
 import Foundation
 
-/// 할 일 편집 폼의 값. 저장할 때는 처음 값과 달라진 필드만 보낸다.
+/// 할 일 편집 폼의 값. 저장할 때는 폼을 열 때의 값(`base`)과 달라진 필드만 보낸다.
 struct TaskForm: Equatable {
+    /// 폼을 열 때 읽은 할 일. 저장 시점의 값과 비교하면 그 사이 다른 곳에서 고친 필드를 옛 값으로 덮게 된다.
+    let base: DoloopTask
     var title: String
     var note: String
     var weight: TaskWeight
@@ -10,6 +12,7 @@ struct TaskForm: Equatable {
     var dueDay: LogicalDay?
 
     init(_ task: DoloopTask) {
+        base = task
         title = task.title
         note = task.note
         weight = task.weight
@@ -18,7 +21,8 @@ struct TaskForm: Equatable {
     }
 
     /// 폼에서 바꾼 필드만 담는다.
-    func patch(from current: DoloopTask) -> TaskPatch {
+    func patch() -> TaskPatch {
+        let current = base
         var patch = TaskPatch()
         if title != current.title { patch.title = title }
         if note != current.note { patch.note = note }
@@ -28,8 +32,9 @@ struct TaskForm: Equatable {
         return patch
     }
 
-    /// `patch(from:)`가 바꾸는 필드를 원래 값으로 되돌린다.
-    func revert(to current: DoloopTask) -> TaskPatch {
+    /// `patch()`가 바꾸는 필드를 폼을 열 때의 값으로 되돌린다.
+    func revert() -> TaskPatch {
+        let current = base
         var patch = TaskPatch()
         if title != current.title { patch.title = current.title }
         if note != current.note { patch.note = current.note }
@@ -42,6 +47,9 @@ struct TaskForm: Equatable {
 
 /// 습관 편집 폼의 값. 고친 내용은 내일부터 적용된다.
 struct RoutineForm: Equatable {
+    /// 폼을 열 때 읽은 최신 버전. 저장할 때 이것과 비교한다.
+    let base: RoutineVersion
+
     enum Repeat: Hashable {
         case daily
         case weekdays(Set<Weekday>)
@@ -59,6 +67,7 @@ struct RoutineForm: Equatable {
     var schedule: Schedule
 
     init(_ version: RoutineVersion) {
+        base = version
         title = version.title
         cue = version.cue
         miniTitle = version.miniTitle ?? ""
@@ -87,7 +96,8 @@ struct RoutineForm: Equatable {
         }
     }
 
-    func patch(from latest: RoutineVersion) throws -> RoutinePatch {
+    func patch() throws -> RoutinePatch {
+        let latest = base
         var patch = RoutinePatch()
         if title != latest.title { patch.title = title }
         if cue != latest.cue { patch.cue = cue }

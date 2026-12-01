@@ -200,12 +200,38 @@ struct TodayModelTests {
         guard case .task(let id) = model.selection, let task = model.tasks[id] else { Issue.record("할 일 없음"); return }
         var form = TaskForm(task)
         form.weight = .heavy
-        #expect(form.patch(from: task) == TaskPatch(weight: .heavy))
-        #expect(form.revert(to: task) == TaskPatch(weight: .light))
+        #expect(form.patch() == TaskPatch(weight: .heavy))
+        #expect(form.revert() == TaskPatch(weight: .light))
         model.save(task: id, form)
         #expect(model.tasks[id]?.weight == .heavy)
         model.undo()
         #expect(model.tasks[id]?.weight == .light)
+    }
+
+    @Test("폼을 연 뒤 다른 곳에서 고친 필드는 저장할 때 덮지 않는다")
+    func formKeepsOtherEdits() throws {
+        let model = try makeModel(Clock("2026-11-23 17:40"))
+        model.add("장보기")
+        guard case .task(let id) = model.selection, let task = model.tasks[id] else { Issue.record("할 일 없음"); return }
+        var form = TaskForm(task)
+        try model.store.updateTask(id: id, TaskPatch(note: "다른 창에서 쓴 메모"))
+        model.reload()
+        form.title = "장보기 목록"
+        model.save(task: id, form)
+        #expect(model.tasks[id]?.title == "장보기 목록")
+        #expect(model.tasks[id]?.note == "다른 창에서 쓴 메모")
+    }
+
+    @Test("어제 끝내지 못한 일은 오늘 화면에 남는다")
+    func overdueStays() throws {
+        let clock = Clock("2026-11-23 17:40")
+        let model = try makeModel(clock)
+        model.add("세금 자료")
+        clock.set("2026-11-24 09:00")
+        model.tick()
+        #expect(model.items.map(\.title) == ["세금 자료"])
+        model.show(day: LogicalDay("2026-11-23")!)
+        #expect(model.items.map(\.title) == ["세금 자료"])
     }
 
     @Test("받침에 맞춰 을·를을 붙인다")
