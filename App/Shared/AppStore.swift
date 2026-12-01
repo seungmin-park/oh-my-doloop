@@ -25,12 +25,15 @@ enum AppStore {
         }
         #endif
         #if os(iOS)
-        if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
-            return group.appendingPathComponent("Data", isDirectory: true)
+        // 다른 폴더로 넘어가면 빈 데이터로 뜨고 그동안의 기록이 안 보이므로, 권한이 빠진 빌드는 오류로 멈춘다.
+        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
+            throw AppStoreError.missingAppGroup
         }
-        #endif
+        return group.appendingPathComponent("Data", isDirectory: true)
+        #else
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         return support.appendingPathComponent("oh-my-doloop", isDirectory: true)
+        #endif
     }
 
     /// 기기마다 한 번 만들어 두는 id. 변경 기록에 붙어 동기화 때 기기를 구분한다.
@@ -40,5 +43,15 @@ enum AppStore {
         let made = UUID().uuidString
         UserDefaults.standard.set(made, forKey: key)
         return made
+    }
+}
+
+enum AppStoreError: LocalizedError {
+    case missingAppGroup
+
+    var errorDescription: String? {
+        switch self {
+        case .missingAppGroup: "App Group(\(AppStore.appGroup)) 폴더를 열 수 없습니다. 서명 설정에 App Group이 들어 있는지 확인하세요"
+        }
     }
 }
