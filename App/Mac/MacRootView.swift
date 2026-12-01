@@ -4,7 +4,9 @@ import SwiftUI
 /// Mac 3단 창: 사이드바, 오늘, 상세.
 struct MacRootView: View {
     @Bindable var model: TodayModel
+    let sync: SyncController
     @State private var editing: ItemID?
+    @State private var showingSync = false
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
@@ -36,7 +38,11 @@ struct MacRootView: View {
         .onAppear { model.undoManager = undoManager }
         .onChange(of: undoManager) { _, manager in model.undoManager = manager }
         .modifier(ErrorAlert(model: model))
-        .modifier(Ticker(model: model))
+        .sheet(isPresented: $showingSync) {
+            SyncSettingsView(sync: sync) { showingSync = false }
+                .frame(width: Theme.Size.widthForm)
+        }
+        .modifier(Ticker(model: model, sync: sync))
         .font(Theme.font(.body))
         .foregroundStyle(Theme.Colors.textPrimary)
         .tint(Theme.Colors.accent)
@@ -63,6 +69,17 @@ struct MacRootView: View {
             .onTapGesture { model.show(day: model.today) }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            Button { showingSync = true } label: {
+                SyncStatusLabel(sync: sync)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.Space.s4)
+                    .frame(height: Theme.Size.rowSidebar)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, Theme.Space.s2)
+        }
         .scrollContentBackground(.hidden)
         .background(Theme.Colors.bgWindow)
     }

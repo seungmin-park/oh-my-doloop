@@ -2,7 +2,7 @@
 
 제품 계획은 `plan.md`, 작업 목록은 `tasks.md`에 있다. `DoloopCore` 테스트는 `scripts/test-core.sh`로 돌린다. Xcode 없이 `swift test`만 실행하면 Swift Testing 매크로를 찾지 못한다.
 
-앱 프로젝트는 `project.yml`에서 `xcodegen generate`로 만든다(`Doloop.xcodeproj`는 저장소에 넣지 않는다). 서명 팀은 `Config/Local.xcconfig`에 둔다(`Config/Local.example.xcconfig` 참고). 오늘 화면 규칙은 `scripts/test-app.sh`로 테스트한다. 디버그 빌드는 `DOLOOP_DATA_DIR=<폴더>`로 시험용 데이터 폴더를 쓰고, `--sample`로 빈 저장소에 예시를 채운다.
+앱 프로젝트는 `project.yml`에서 `xcodegen generate`로 만든다(`Doloop.xcodeproj`는 저장소에 넣지 않는다). 서명 팀은 `Config/Local.xcconfig`에 둔다(`Config/Local.example.xcconfig` 참고). 오늘 화면 규칙은 `scripts/test-app.sh`로 테스트한다. 설치는 `scripts/install-mac.sh`(Mac), `scripts/install-ios.sh [--schedule]`(iPhone, 자동 재설치 등록)로 한다. 디버그 빌드는 `DOLOOP_DATA_DIR=<폴더>`로 시험용 데이터 폴더(기기 id도 그 안에 둔다)를, `DOLOOP_SYNC_DIR=<폴더>`로 시험용 동기화 폴더를 쓰고, `--sample`로 빈 저장소에 예시를 채운다.
 
 ## Code Review Rules
 

@@ -51,18 +51,7 @@ public final class DoloopStore: Sendable {
 
     public func changeLog() throws -> [ChangeEntry] {
         try dbQueue.read { db in
-            try Row.fetchAll(db, sql: "SELECT * FROM change_log ORDER BY seq").map { row in
-                let value: DatabaseValue = row["value"]
-                return ChangeEntry(
-                    id: row["change_id"],
-                    deviceID: row["device_id"],
-                    timestamp: row["timestamp"],
-                    entity: row["entity"],
-                    entityID: row["entity_id"],
-                    field: row["field"],
-                    value: try FieldValue(value)
-                )
-            }
+            try Row.fetchAll(db, sql: "SELECT * FROM change_log ORDER BY seq").map(Self.decodeChange)
         }
     }
 

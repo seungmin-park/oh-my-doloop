@@ -17,8 +17,23 @@ enum Schema {
         migrator.registerMigration("v1") { db in
             try db.execute(sql: v1)
         }
+        migrator.registerMigration("v2-sync") { db in
+            try db.execute(sql: v2Sync)
+        }
         return migrator
     }
+
+    /// 동기화 진행 상태. 이 기기에만 있고 다른 기기로 보내지 않는다.
+    private static let v2Sync = """
+    CREATE TABLE sync_state (
+        key TEXT PRIMARY KEY,
+        value ANY
+    ) STRICT;
+    CREATE TABLE sync_batch (
+        name TEXT PRIMARY KEY,
+        received_at INTEGER NOT NULL
+    ) STRICT;
+    """
 
     private static let dayPattern = "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
 

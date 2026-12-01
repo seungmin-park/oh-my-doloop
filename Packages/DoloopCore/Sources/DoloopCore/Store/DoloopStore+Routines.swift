@@ -285,7 +285,7 @@ extension DoloopStore {
         "\(anchor)|\(rule.storageValue)"
     }
 
-    private static func decodeRepeatPlan(_ text: String) throws -> (rule: RepeatRule, anchor: LogicalDay) {
+    static func decodeRepeatPlan(_ text: String) throws -> (rule: RepeatRule, anchor: LogicalDay) {
         let parts = text.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
         guard parts.count == 2,
               let anchor = LogicalDay(String(parts[0])),
@@ -450,6 +450,17 @@ extension DoloopStore {
             preconditionFailure("습관 내용을 저장 형식으로 바꿀 수 없습니다")
         }
         return text
+    }
+
+    /// 하루 기록의 `outcome`(`상태:횟수|습관 내용`)을 이 앱이 읽을 수 있는가.
+    static func isReadableOutcome(_ outcome: String) -> Bool {
+        let sections = outcome.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        let parts = sections[0].split(separator: ":", omittingEmptySubsequences: false)
+        guard sections.count == 2, parts.count == 2,
+              RoutineStatus(rawValue: String(parts[0])) != nil,
+              let count = Int(parts[1]), count >= 0
+        else { return false }
+        return (try? decodeSnapshot(String(sections[1]))) != nil
     }
 
     private static func decodeSnapshot(_ text: String) throws -> RoutineVersion {
