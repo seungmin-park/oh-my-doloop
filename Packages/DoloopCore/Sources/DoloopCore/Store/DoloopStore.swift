@@ -86,6 +86,17 @@ struct ChangeWriter {
         timestamp = last.map { max(current, $0 + 1) } ?? current
     }
 
+    private init(deviceID: String, timestamp: Int64, now: Int64) {
+        self.deviceID = deviceID
+        self.timestamp = timestamp
+        self.now = now
+    }
+
+    /// 병합 시각만 바꾼 쓰기 경로. 가져온 값처럼 나중의 어떤 수정에도 져야 하는 기록에 쓴다.
+    func backdated(to timestamp: Int64) -> ChangeWriter {
+        ChangeWriter(deviceID: deviceID, timestamp: timestamp, now: now)
+    }
+
     func apply(_ db: Database, _ entity: ChangeEntity, id: String, fields: [String: DatabaseValue]) throws {
         let table = entity.rawValue
         let existing = try Row.fetchOne(db, sql: "SELECT * FROM \(table) WHERE id = ?", arguments: [id])

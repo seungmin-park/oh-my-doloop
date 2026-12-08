@@ -1,9 +1,9 @@
 import Foundation
 import GRDB
 
-/// TickTick 웹의 "백업 만들기"로 받은 CSV를 읽는다.
+/// 다른 할 일 앱에서 받은 백업 CSV를 읽는다.
 /// 파일 앞에는 날짜·버전·상태 설명 같은 줄이 있고, `Title`과 `List Name`이 든 줄부터 표가 시작한다.
-public struct TickTickBackup: Sendable {
+public struct TaskBackup: Sendable {
     public struct Row: Sendable, Hashable {
         public var taskID: String
         public var parentID: String?
@@ -27,7 +27,7 @@ public struct TickTickBackup: Sendable {
     public let rows: [Row]
 
     public enum ParseError: Error, Equatable, Sendable {
-        /// 표 머리줄을 찾지 못했다. TickTick 백업 파일이 아니다.
+        /// 표 머리줄을 찾지 못했다. 읽을 수 있는 백업 파일이 아니다.
         case notBackup
     }
 
@@ -137,7 +137,7 @@ public struct TickTickBackup: Sendable {
 }
 
 /// 가져오기 결과.
-public struct TickTickImportReport: Equatable, Sendable {
+public struct TaskBackupReport: Equatable, Sendable {
     public var addedTasks = 0
     /// 앞서 가져와서 그대로 둔 할 일.
     public var skippedTasks = 0
@@ -149,7 +149,7 @@ public struct TickTickImportReport: Equatable, Sendable {
     public init() {}
 }
 
-extension TickTickBackup {
+extension TaskBackup {
     /// 반복 문자열을 이 앱의 규칙으로 바꾼다. 따르지 못하는 규칙은 `nil`.
     /// `RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE`, `ERULE:NAME=FORGETTINGCURVE;CYCLE=0`, `TT_WORKDAY=...` 따위.
     static func repeatRule(_ text: String, anchor: LogicalDay) -> RepeatRule? {
@@ -222,12 +222,14 @@ extension TickTickBackup {
 }
 
 extension DoloopStore {
-    /// TickTick 백업을 넣는다. 폴더·목록은 이름이 같은 것을 쓰고 없으면 만든다.
-    /// 할 일 id는 TickTick id에서 만들어 같은 백업을 다시 가져와도 겹치지 않고, 앞서 가져온 일은 고친 내용을 지키도록 건드리지 않는다.
-    public func importTickTick(_ backup: TickTickBackup) throws -> TickTickImportReport {
+    /// 할 일 백업을 넣는다. 폴더·목록·태그는 이름이 같은 것을 쓰고 없으면 만든다.
+    /// 할 일 id는 백업의 id에서, 목록·폴더·태그 id는 이름에서 만들어 같은 백업을 다시 가져오거나 두 기기에서 가져와도 겹치지 않는다.
+    /// 가져온 값은 아주 이른 병합 시각으로 적어서, 어느 기기에서 한 것이든 나중에 고친 내용이 늘 이긴다.
+    public func importTaskBackup(_ backup: TaskBackup) throws -> TaskBackupReport {
         let zone = timeZone()
-        return try write { db, log in
-            var report = TickTickImportReport()
+        return try write { db, current in
+            let log = current.backdated(to: Self.importStamp)
+            var report = TaskBackupReport()
             var folders = Dictionary(try Row.fetchAll(db, sql: "SELECT id, name FROM list_folder WHERE deleted_at IS NULL AND name IS NOT NULL")
                 .map { ($0["name"] as String, $0["id"] as String) }, uniquingKeysWith: { first, _ in first })
             var lists = Dictionary(try Row.fetchAll(db, sql: "SELECT id, name FROM task_list WHERE deleted_at IS NULL AND name IS NOT NULL")
@@ -238,7 +240,7 @@ extension DoloopStore {
 
             func folderID(_ name: String) throws -> String {
                 if let id = folders[name] { return id }
-                let id = newID()
+                let id = "imported-folder:\(name)"
                 try log.apply(db, .listFolder, id: id, fields: ["name": name.databaseValue, "sort_order": order.databaseValue, "deleted_at": .null])
                 order += 1
                 folders[name] = id
@@ -246,10 +248,10 @@ extension DoloopStore {
                 return id
             }
             func listID(_ name: String?, folder: String?) throws -> String? {
-                // TickTick의 수집함은 이 앱의 수집함이다.
+                // 백업의 수집함은 이 앱의 수집함이다.
                 guard let name, !["Inbox", "inbox", "수집함"].contains(name) else { return nil }
                 if let id = lists[name] { return id }
-                let id = newID()
+                let id = "imported-list:\(name)"
                 try log.apply(db, .taskList, id: id, fields: [
                     "name": name.databaseValue,
                     "folder_id": (try folder.map(folderID)).fieldValue,
@@ -262,17 +264,26 @@ extension DoloopStore {
                 return id
             }
 
-            let known = Set(backup.rows.map(\.taskID))
+            // 하위 작업은 한 단계만 둔다. 여러 단계면 사슬을 따라 올라가 맨 위 할 일에 붙인다.
+            let parents = Dictionary(backup.rows.map { ($0.taskID, $0.parentID) }, uniquingKeysWith: { first, _ in first })
+            func root(of id: String?) -> String? {
+                guard var current = id, parents[current] != nil else { return nil }
+                var seen: Set<String> = [current]
+                while let next = parents[current] ?? nil, parents[next] != nil, seen.insert(next).inserted { current = next }
+                return current
+            }
             // 상위 할 일을 먼저 넣는다. 백업에서는 하위 줄이 상위보다 앞에 올 수 있다.
-            let ordered = backup.rows.sorted { ($0.parentID == nil ? 0 : 1) < ($1.parentID == nil ? 0 : 1) }
+            let ordered = backup.rows.sorted { (root(of: $0.parentID) == nil ? 0 : 1) < (root(of: $1.parentID) == nil ? 0 : 1) }
             for row in ordered {
-                let id = "ticktick-\(row.taskID)"
+                let id = "imported-\(row.taskID)"
                 if try Int64.fetchOne(db, sql: "SELECT 1 FROM task WHERE id = ?", arguments: [id]) != nil {
                     report.skippedTasks += 1
                     continue
                 }
                 let rowZone = row.timeZone ?? zone
-                let due = (row.dueDate ?? row.startDate).map { date -> (LogicalDay, Schedule) in
+                // 종일 일은 마감 날짜를, 시각이 있는 일은 시작 시각을 쓴다. 이 앱의 시각과 알림은 시작에서 센다.
+                let moment = row.isAllDay ? (row.dueDate ?? row.startDate) : (row.startDate ?? row.dueDate)
+                let due = moment.map { date -> (LogicalDay, Schedule) in
                     if row.isAllDay {
                         var calendar = Calendar(identifier: .gregorian)
                         calendar.timeZone = rowZone
@@ -284,14 +295,16 @@ extension DoloopStore {
                     let parts = calendar.dateComponents([.hour, .minute], from: date)
                     return (LogicalDay(date: date, timeZone: zone), .time(WallTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0)!))
                 }
-                var rule = row.repeatRule.flatMap { text in due.flatMap { TickTickBackup.repeatRule(text, anchor: $0.0) } }
-                if row.repeatRule != nil, rule == nil { report.unsupportedRepeats.append(row.title) }
+                // 끝내거나 보관한 반복은 반복 없이 끝낸 일로 넣는다.
+                let finished = row.status != 0
+                var rule = finished ? nil : row.repeatRule.flatMap { text in due.flatMap { TaskBackup.repeatRule(text, anchor: $0.0) } }
+                if !finished, row.repeatRule != nil, rule == nil { report.unsupportedRepeats.append(row.title) }
                 if rule != nil, due == nil { rule = nil }
 
                 let checklist = row.isChecklist ? Self.checklistLines(row.content) : []
                 let note = row.isChecklist ? "" : row.content
-                let parent = row.parentID.flatMap { known.contains($0) ? "ticktick-\($0)" : nil }
-                let done = row.status != 0 && rule == nil
+                let parent = root(of: row.parentID).map { "imported-\($0)" }
+                let done = finished
                 let completedDay = done ? LogicalDay(date: row.completedTime ?? row.createdTime ?? clock(), timeZone: zone) : nil
                 try log.apply(db, .task, id: id, fields: [
                     "title": row.title.databaseValue,
@@ -320,7 +333,7 @@ extension DoloopStore {
                     if let existing = tags[name] {
                         tag = existing
                     } else {
-                        tag = newID()
+                        tag = "imported-tag:\(name)"
                         try log.apply(db, .tag, id: tag, fields: ["name": name.databaseValue, "deleted_at": .null])
                         tags[name] = tag
                     }
@@ -329,7 +342,7 @@ extension DoloopStore {
                     ])
                 }
                 if due != nil {
-                    let rules = row.reminders.compactMap { TickTickBackup.reminderRule($0, isAllDay: row.isAllDay) }
+                    let rules = row.reminders.compactMap { TaskBackup.reminderRule($0, isAllDay: row.isAllDay) }
                     for (index, reminder) in Set(rules.map(\.description)).sorted().enumerated() {
                         try log.apply(db, .reminder, id: "\(id)-r\(index)", fields: [
                             "owner_type": ReminderOwner.task.rawValue.databaseValue,
@@ -344,6 +357,9 @@ extension DoloopStore {
             return report
         }
     }
+
+    /// 가져온 기록의 병합 시각. 사람이 고친 기록은 늘 이보다 나중이다.
+    static let importStamp: Int64 = 1
 
     /// 체크 목록 내용의 줄마다 `▫`(안 함)이나 `▪`(함)이 붙는다. 표시가 없는 줄도 안 한 항목으로 넣는다.
     static func checklistLines(_ content: String) -> [(title: String, done: Bool)] {

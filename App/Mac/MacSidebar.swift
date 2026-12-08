@@ -47,7 +47,7 @@ struct MacSidebar: View {
                 Button("새 목록") { ask(.newList(folderID: nil)) }
                 Button("새 폴더") { ask(.newFolder) }
                 Divider()
-                Button("TickTick 백업 가져오기…") { importing = true }
+                Button("할 일 백업(CSV) 가져오기…") { importing = true }
             }
             .dropDestination(for: String.self) { items, _ in dropLists(items, toFolder: nil) }
 
@@ -96,7 +96,7 @@ struct MacSidebar: View {
         .scrollContentBackground(.hidden)
         .background(Theme.Colors.bgWindow)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
-            if case .success(let url) = result { model.importTickTick(from: url) }
+            if case .success(let url) = result { model.importTaskBackup(from: url) }
         }
         .alert(naming?.title ?? "", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
             TextField("이름", text: $name)

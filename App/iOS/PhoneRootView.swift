@@ -135,7 +135,7 @@ struct PhonePlaces: View {
                     chip(.trash, "휴지통", count: nil)
                     Menu {
                         Button("새 목록") { name = ""; naming = true }
-                        Button("TickTick 백업 가져오기…") { importing = true }
+                        Button("할 일 백업(CSV) 가져오기…") { importing = true }
                     } label: {
                         Image(systemName: "plus")
                             .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
@@ -153,7 +153,7 @@ struct PhonePlaces: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if model.place == .today { model.show(place: start) } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
-            if case .success(let url) = result { model.importTickTick(from: url) }
+            if case .success(let url) = result { model.importTaskBackup(from: url) }
         }
         .alert("새 목록", isPresented: $naming) {
             TextField("이름", text: $name)
