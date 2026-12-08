@@ -293,7 +293,7 @@ extension DoloopStore {
         let start = today()
         return try dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
-                SELECT task.* FROM task WHERE deleted_at IS NULL AND completed_day IS NULL AND due_day IS NOT NULL
+                SELECT task.* FROM task WHERE deleted_at IS NULL AND \(Self.notDone) AND due_day IS NOT NULL
                   AND \(Self.taskComplete)
                   AND EXISTS (SELECT 1 FROM reminder r WHERE r.owner_id = task.id AND r.deleted_at IS NULL)
                 """)

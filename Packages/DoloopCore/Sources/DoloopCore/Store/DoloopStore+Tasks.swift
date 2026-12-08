@@ -253,14 +253,14 @@ extension DoloopStore {
     private static func overdue(_ db: Database, before day: LogicalDay) throws -> [DoloopTask] {
         let rows = try Row.fetchAll(db, sql: """
             SELECT * FROM task
-            WHERE deleted_at IS NULL AND completed_day IS NULL
+            WHERE deleted_at IS NULL AND \(Self.notDone)
               AND due_day IS NOT NULL AND due_day < ? AND \(Self.taskComplete)
             """, arguments: [day.description])
         return try rows.map(Self.decodeTask)
             .filter { task in
                 guard let rule = task.repeatRule else { return true }
                 guard rule.countsFromCompletion, let due = task.dueDay else { return false }
-                return try !hasCompletionRow(db, taskID: task.id, day: due)
+                return try !isCompleted(db, task: task, day: due)
                     && rule.isWithinLimit(due, anchor: due, completions: completionCount(db, taskID: task.id))
             }
             .sorted {
@@ -273,7 +273,7 @@ extension DoloopStore {
         try dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM task
-                WHERE deleted_at IS NULL AND due_day IS NULL AND completed_day IS NULL AND \(Self.topLevel) AND \(Self.taskComplete)
+                WHERE deleted_at IS NULL AND due_day IS NULL AND \(Self.notDone) AND \(Self.topLevel) AND \(Self.taskComplete)
                 """)
             return try rows.map(Self.decodeTask).sorted {
                 ($0.schedule.sortPosition, $0.createdAt, $0.id) < ($1.schedule.sortPosition, $1.createdAt, $1.id)
@@ -286,7 +286,7 @@ extension DoloopStore {
         try dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM task
-                WHERE deleted_at IS NULL AND completed_day IS NULL AND \(Self.topLevel)
+                WHERE deleted_at IS NULL AND \(Self.notDone) AND \(Self.topLevel)
                   AND \(listID == nil ? Self.inInbox : "list_id = ?") AND \(Self.taskComplete)
                 """, arguments: listID.map { [$0] } ?? [])
             return try rows.map(Self.decodeTask).sorted(by: Self.listOrder)
@@ -299,7 +299,7 @@ extension DoloopStore {
             let rows = try Row.fetchAll(db, sql: """
                 SELECT task.* FROM task JOIN task_tag ON task_tag.task_id = task.id
                 WHERE task_tag.tag_id = ? AND task_tag.removed_at IS NULL
-                  AND task.deleted_at IS NULL AND task.completed_day IS NULL AND \(Self.taskComplete)
+                  AND task.deleted_at IS NULL AND \(Self.notDone) AND \(Self.taskComplete)
                 """, arguments: [tagID])
             return try rows.map(Self.decodeTask).sorted(by: Self.listOrder)
         }
@@ -342,7 +342,7 @@ extension DoloopStore {
             var counts: [String: Int] = [:]
             for row in try Row.fetchAll(db, sql: """
                 SELECT CASE WHEN \(Self.inInbox) THEN '' ELSE list_id END AS list, COUNT(*) AS count FROM task
-                WHERE deleted_at IS NULL AND completed_day IS NULL AND \(Self.topLevel) AND \(Self.taskComplete)
+                WHERE deleted_at IS NULL AND \(Self.notDone) AND \(Self.topLevel) AND \(Self.taskComplete)
                 GROUP BY 1
                 """) {
                 counts[row["list"]] = row["count"]
@@ -462,6 +462,10 @@ extension DoloopStore {
     static let inInbox = """
         (task.list_id IS NULL OR NOT EXISTS (SELECT 1 FROM task_list l WHERE l.id = task.list_id AND l.deleted_at IS NULL AND l.name IS NOT NULL))
         """
+
+    /// 남은 일. 반복하는 일에 붙은 `completed_day`는 무시한다.
+    /// 새 반복을 읽지 못한 예전 버전 기기는 반복을 한 번 하는 일로 보고 끝낸 날을 적을 수 있는데, 그 때문에 반복이 사라지면 안 된다.
+    static let notDone = "(task.completed_day IS NULL OR task.repeat_rule IS NOT NULL)"
 
     static let taskComplete =
         "title IS NOT NULL AND note IS NOT NULL AND schedule IS NOT NULL AND weight IS NOT NULL AND created_at IS NOT NULL"
