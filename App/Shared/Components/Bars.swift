@@ -60,6 +60,7 @@ enum DayText {
 
 /// 입력창. Enter로 더하고, `~`로 시작하면 습관이 된다.
 struct QuickAddField: View {
+    var prompt = "할 일 추가, 습관은 ~로 시작"
     let onSubmit: (String) -> Bool
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -70,7 +71,7 @@ struct QuickAddField: View {
                 .font(.system(size: Theme.Icon.row, weight: .medium))
                 .foregroundStyle(Theme.Colors.accent)
                 .accessibilityHidden(true)
-            TextField("", text: $text, prompt: Text("할 일 추가, 습관은 ~로 시작").foregroundStyle(Theme.Colors.textTertiary))
+            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Theme.Colors.textTertiary))
                 .textFieldStyle(.plain)
                 .font(Theme.font(.rowTitle))
                 .foregroundStyle(Theme.Colors.textPrimary)
@@ -80,7 +81,7 @@ struct QuickAddField: View {
                     if onSubmit(text) { text = "" }
                     focused = true
                 }
-                .accessibilityLabel("할 일이나 습관 추가")
+                .accessibilityLabel(prompt)
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: Theme.Size.rowList)

@@ -153,6 +153,8 @@ extension DoloopStore {
             return (try? decodeRepeatPlan(text)) != nil
         case (.routineRecord, "outcome"):
             return isReadableOutcome(text)
+        case (.reminder, "rule"):
+            return ReminderRule(text) != nil
         default:
             return true
         }

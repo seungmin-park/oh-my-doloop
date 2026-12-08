@@ -7,6 +7,15 @@ struct DetailPane: View {
     let onEdit: (ItemID) -> Void
 
     var body: some View {
+        if case .task(let taskID)? = model.selection {
+            TaskDetailView(model: model, taskID: taskID)
+                .id(taskID)
+        } else {
+            routineDetail
+        }
+    }
+
+    private var routineDetail: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let id = model.selection, let item = model.items.first(where: { $0.id == id }) {

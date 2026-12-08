@@ -17,10 +17,27 @@ enum RepeatText {
             base = n == 1 ? "매주 \(list)" : "\(n)주마다 \(list)"
         case .everyMonths(let n, let day): base = n == 1 ? "매달 \(day)일" : "\(n)달마다 \(day)일"
         case .timesPerWeek(let n): base = "주 \(n)회"
+        case .workdays: base = "근무일마다"
+        case .spaced: base = "기억 곡선"
         }
-        guard !rule.excludedWeekdays.isEmpty else { return base }
-        let skipped = rule.excludedWeekdays.sorted().compactMap { names[$0] }.joined(separator: "·")
-        return "\(base), \(skipped) 빼고"
+        var parts = [base]
+        if rule.basis == .completion, rule.cadence != .spaced { parts.append("끝낸 날부터") }
+        if !rule.excludedWeekdays.isEmpty {
+            parts.append(rule.excludedWeekdays.sorted().compactMap { names[$0] }.joined(separator: "·") + " 빼고")
+        }
+        if let limit = rule.limit { parts.append("\(limit)회 뒤 끝") }
+        return parts.joined(separator: ", ")
+    }
+
+    static func describe(_ rule: ReminderRule) -> String {
+        switch rule {
+        case .beforeStart(0): "시작할 때"
+        case .beforeStart(let minutes) where minutes % 60 == 0: "\(minutes / 60)시간 전"
+        case .beforeStart(let minutes): "\(minutes)분 전"
+        case .onDay(0, let time): "당일 \(time)"
+        case .onDay(1, let time): "전날 \(time)"
+        case .onDay(let days, let time): "\(days)일 전 \(time)"
+        }
     }
 }
 

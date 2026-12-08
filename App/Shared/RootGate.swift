@@ -24,7 +24,10 @@ struct RootGate<Content: View>: View {
         .task {
             guard result == nil else { return }
             result = Result {
-                let model = TodayModel(store: try AppStore.open())
+                let store = try AppStore.open()
+                let model = TodayModel(store: store)
+                model.onReload = { ReminderScheduler.shared.reschedule(from: store) }
+                ReminderScheduler.shared.reschedule(from: store)
                 return (model, SyncController(model: model))
             }
         }

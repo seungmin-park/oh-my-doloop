@@ -13,6 +13,8 @@ public enum DoloopError: Error, Equatable, Sendable {
     case afterFinish
     case futureDay
     case notScheduled
+    /// 습관에는 끝낸 날 기준 반복과 횟수 제한을 쓰지 않는다.
+    case unsupportedRepeat
     case corruptValue(String)
 }
 
@@ -20,8 +22,8 @@ public enum DoloopError: Error, Equatable, Sendable {
 public final class DoloopStore: Sendable {
     let dbQueue: DatabaseQueue
     let deviceID: String
-    private let clock: @Sendable () -> Date
-    private let timeZone: @Sendable () -> TimeZone
+    let clock: @Sendable () -> Date
+    let timeZone: @Sendable () -> TimeZone
 
     /// - Parameter path: 데이터베이스 파일 경로. `nil`이면 메모리에만 둔다.
     public init(
