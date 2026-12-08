@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import GRDB
 
@@ -46,7 +47,8 @@ public struct TaskBackup: Sendable {
             taskID: column("taskId"), parentID: column("parentId")
         )
         var rows: [Row] = []
-        for (offset, cells) in table.dropFirst(headerIndex + 1).enumerated() {
+        var contentIDs: [String: Int] = [:]
+        for cells in table.dropFirst(headerIndex + 1) {
             func value(_ index: Int?) -> String {
                 guard let index, index < cells.count else { return "" }
                 return cells[index].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -54,10 +56,19 @@ public struct TaskBackup: Sendable {
             let title = value(columns.title)
             guard !title.isEmpty else { continue }
             let zone = TimeZone(identifier: value(columns.zone))
-            let taskID = value(columns.taskID)
+            var taskID = value(columns.taskID)
+            if taskID.isEmpty {
+                // id가 없는 옛 백업은 내용으로 id를 만든다. 줄 번호로 만들면 서로 다른 백업끼리 id가 겹친다.
+                // 같은 파일에 똑같은 줄이 또 있으면 몇 번째인지 붙인다.
+                let key = [value(columns.folder), value(columns.list), title, value(columns.created), value(columns.due), value(columns.content)]
+                    .joined(separator: "\u{1F}")
+                let digest = SHA256.hash(data: Data(key.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+                let seen = contentIDs[digest, default: 0]
+                contentIDs[digest] = seen + 1
+                taskID = seen == 0 ? "h\(digest)" : "h\(digest)-\(seen + 1)"
+            }
             rows.append(Row(
-                // id가 없는 옛 백업은 줄 번호로 대신한다.
-                taskID: taskID.isEmpty ? "row\(offset)" : taskID,
+                taskID: taskID,
                 parentID: value(columns.parentID).nilIfEmpty,
                 folder: value(columns.folder).nilIfEmpty,
                 list: value(columns.list).nilIfEmpty,
@@ -241,10 +252,11 @@ extension DoloopStore {
             func folderID(_ name: String) throws -> String {
                 if let id = folders[name] { return id }
                 let id = "imported-folder:\(name)"
+                // 앞서 가져왔다가 지운 폴더면 되살리지 않고(쓰기 경로가 막는다) 새로 만든 것으로 세지 않는다.
+                if try !Self.rowExists(db, table: "list_folder", id: id) { report.addedFolders += 1 }
                 try log.apply(db, .listFolder, id: id, fields: ["name": name.databaseValue, "sort_order": order.databaseValue, "deleted_at": .null])
                 order += 1
                 folders[name] = id
-                report.addedFolders += 1
                 return id
             }
             func listID(_ name: String?, folder: String?) throws -> String? {
@@ -252,6 +264,7 @@ extension DoloopStore {
                 guard let name, !["Inbox", "inbox", "수집함"].contains(name) else { return nil }
                 if let id = lists[name] { return id }
                 let id = "imported-list:\(name)"
+                if try !Self.rowExists(db, table: "task_list", id: id) { report.addedLists += 1 }
                 try log.apply(db, .taskList, id: id, fields: [
                     "name": name.databaseValue,
                     "folder_id": (try folder.map(folderID)).fieldValue,
@@ -260,7 +273,6 @@ extension DoloopStore {
                 ])
                 order += 1
                 lists[name] = id
-                report.addedLists += 1
                 return id
             }
 
@@ -356,6 +368,10 @@ extension DoloopStore {
             }
             return report
         }
+    }
+
+    private static func rowExists(_ db: Database, table: String, id: String) throws -> Bool {
+        try Int64.fetchOne(db, sql: "SELECT 1 FROM \(table) WHERE id = ?", arguments: [id]) != nil
     }
 
     /// 가져온 기록의 병합 시각. 사람이 고친 기록은 늘 이보다 나중이다.

@@ -83,6 +83,19 @@ struct TaskBackupTests {
         #expect(try store.task(id: "imported-t8")?.schedule == .time(WallTime("14:00")!))
     }
 
+    @Test("id 열이 없는 백업은 내용으로 id를 만들어, 서로 다른 백업이 겹치지 않고 같은 백업은 다시 들어오지 않는다")
+    func backupWithoutIDs() throws {
+        let header = "\"List Name\",\"Title\",\"Content\",\"Status\"\n"
+        let first = try TaskBackup(text: header + "\"집\",\"빨래\",\"\",\"0\"\n\"집\",\"빨래\",\"\",\"0\"\n")
+        let second = try TaskBackup(text: header + "\"집\",\"설거지\",\"\",\"0\"\n")
+        #expect(Set(first.rows.map(\.taskID)).count == 2)
+        let store = try makeStore()
+        #expect(try store.importTaskBackup(first).addedTasks == 2)
+        #expect(try store.importTaskBackup(second).addedTasks == 1)
+        #expect(try store.importTaskBackup(first).addedTasks == 0)
+        #expect(try store.openTasks(inList: "imported-list:집").count == 3)
+    }
+
     @Test("가져온 목록을 지우거나 이름을 바꾼 뒤 다시 가져와도 되살리거나 옛 이름으로 돌리지 않는다")
     func reimportKeepsListEdits() throws {
         let store = try makeStore()
@@ -91,6 +104,8 @@ struct TaskBackupTests {
         try store.deleteList(id: "imported-list:회사")
         _ = try store.importTaskBackup(TaskBackup(text: sample))
         #expect(try store.lists().map(\.name) == ["여행"])
+        // 지운 목록은 다시 만든 것으로 세지 않는다.
+        #expect(try store.importTaskBackup(TaskBackup(text: sample)).addedLists == 0)
         let log = try store.changeLog().filter { $0.entityID == "imported-list:회사" && $0.field == "deleted_at" }
         #expect(log.count == 2)
         // 표와 기록의 최종값이 같다.
