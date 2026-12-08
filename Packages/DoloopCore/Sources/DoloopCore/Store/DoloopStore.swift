@@ -86,9 +86,26 @@ struct ChangeWriter {
         timestamp = last.map { max(current, $0 + 1) } ?? current
     }
 
+    /// 이른 시각으로 적는 쓰기는 없는 행을 만들 때만 한다. 있는 행을 고치면 이 기기의 표가 기록의 승자와 어긋난다.
+    private var insertOnly = false
+
+    private init(deviceID: String, timestamp: Int64, now: Int64, insertOnly: Bool) {
+        self.deviceID = deviceID
+        self.timestamp = timestamp
+        self.now = now
+        self.insertOnly = insertOnly
+    }
+
+    /// 병합 시각을 앞당긴 쓰기 경로. 가져온 값처럼 나중의 어떤 수정에도 져야 하는 기록에 쓴다.
+    /// 행이 이미 있으면(지웠거나 이름을 바꿨어도) 아무것도 쓰지 않는다.
+    func backdated(to timestamp: Int64) -> ChangeWriter {
+        ChangeWriter(deviceID: deviceID, timestamp: timestamp, now: now, insertOnly: true)
+    }
+
     func apply(_ db: Database, _ entity: ChangeEntity, id: String, fields: [String: DatabaseValue]) throws {
         let table = entity.rawValue
         let existing = try Row.fetchOne(db, sql: "SELECT * FROM \(table) WHERE id = ?", arguments: [id])
+        if insertOnly, existing != nil { return }
         let changed = fields
             .filter { key, value in
                 guard let existing else { return true }

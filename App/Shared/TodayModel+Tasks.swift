@@ -374,6 +374,34 @@ extension TodayModel {
         }
     }
 
+    // MARK: 가져오기
+
+    /// 할 일 백업 CSV를 가져온다. 결과는 알림 띠로 알린다. 가져온 일은 백업의 id로 알아봐서 다시 가져와도 겹치지 않는다.
+    func importTaskBackup(from url: URL) {
+        let granted = url.startAccessingSecurityScopedResource()
+        defer { if granted { url.stopAccessingSecurityScopedResource() } }
+        let backup: TaskBackup
+        do {
+            backup = try TaskBackup(text: String(decoding: try Data(contentsOf: url), as: UTF8.self))
+        } catch TaskBackup.ParseError.notBackup {
+            errorMessage = "읽을 수 있는 할 일 백업이 아닙니다. 목록 이름과 제목 열이 있는 백업 CSV를 고르세요"
+            return
+        } catch {
+            errorMessage = "파일을 읽지 못했습니다: \(error.localizedDescription)"
+            return
+        }
+        var report = TaskBackupReport()
+        perform {
+            report = try store.importTaskBackup(backup)
+        } toast: {
+            var message = "백업에서 할 일 \(report.addedTasks)개를 가져왔습니다"
+            if report.skippedTasks > 0 { message += ". 앞서 가져온 \(report.skippedTasks)개는 그대로 뒀습니다" }
+            if !report.unsupportedRepeats.isEmpty { message += ". 반복 \(report.unsupportedRepeats.count)개는 따르지 못해 반복 없이 넣었습니다" }
+            return Toast(message: message, undo: nil)
+        }
+        show(place: .inbox)
+    }
+
     // MARK: 휴지통
 
     func restoreFromTrash(_ id: String) {
