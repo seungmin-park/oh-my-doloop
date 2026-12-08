@@ -9,8 +9,8 @@ struct DoloopMacApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootGate { model in
-                MacRootView(model: model)
+            RootGate { model, sync in
+                MacRootView(model: model, sync: sync)
             }
             .frame(
                 minWidth: Theme.Size.widthSidebar + Theme.Size.widthForm + Theme.Size.widthDetail,

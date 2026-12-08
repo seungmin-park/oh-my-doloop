@@ -62,6 +62,8 @@ targets:
       - App/Shared/TodayModel.swift
       - App/Shared/ItemForms.swift
       - App/Shared/Describe.swift
+      - App/Shared/DeviceIdentity.swift
+      - App/Shared/Sync/SyncController.swift
     dependencies:
       - package: DoloopCore
     settings:

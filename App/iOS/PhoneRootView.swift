@@ -4,7 +4,9 @@ import SwiftUI
 /// iPhone 오늘 화면. 행을 누르면 아래에서 편집 시트가 올라온다.
 struct PhoneRootView: View {
     @Bindable var model: TodayModel
+    let sync: SyncController
     @State private var editing: ItemID?
+    @State private var showingSync = false
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
@@ -20,7 +22,20 @@ struct PhoneRootView: View {
             .onAppear { model.undoManager = undoManager }
             .onChange(of: undoManager) { _, manager in model.undoManager = manager }
             .modifier(ErrorAlert(model: model))
-            .modifier(Ticker(model: model))
+            .overlay(alignment: .topTrailing) {
+                Button { showingSync = true } label: {
+                    SyncStatusLabel(sync: sync)
+                        .frame(minHeight: Theme.Size.touch)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, Theme.Space.s4)
+            }
+            .sheet(isPresented: $showingSync) {
+                SyncSettingsView(sync: sync) { showingSync = false }
+                    .presentationDetents([.medium])
+            }
+            .modifier(Ticker(model: model, sync: sync))
             .font(Theme.font(.body))
             .foregroundStyle(Theme.Colors.textPrimary)
             .tint(Theme.Colors.accent)

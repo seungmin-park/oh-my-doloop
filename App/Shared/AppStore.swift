@@ -10,7 +10,8 @@ enum AppStore {
         let folder = try dataFolder()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let path = folder.appendingPathComponent("doloop.sqlite").path
-        let store = try DoloopStore(path: path, deviceID: deviceID())
+        let existed = FileManager.default.fileExists(atPath: path)
+        let store = try DoloopStore(path: path, deviceID: DeviceIdentity.resolve(folder: folder, databaseExisted: existed))
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--sample") { try Sample.fill(store) }
         #endif
@@ -34,15 +35,6 @@ enum AppStore {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         return support.appendingPathComponent("oh-my-doloop", isDirectory: true)
         #endif
-    }
-
-    /// 기기마다 한 번 만들어 두는 id. 변경 기록에 붙어 동기화 때 기기를 구분한다.
-    private static func deviceID() -> String {
-        let key = "deviceID"
-        if let saved = UserDefaults.standard.string(forKey: key) { return saved }
-        let made = UUID().uuidString
-        UserDefaults.standard.set(made, forKey: key)
-        return made
     }
 }
 
