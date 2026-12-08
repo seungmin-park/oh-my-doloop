@@ -260,7 +260,9 @@ extension DoloopStore {
             .filter { task in
                 guard let rule = task.repeatRule else { return true }
                 guard rule.countsFromCompletion, let due = task.dueDay else { return false }
-                return try !isCompleted(db, task: task, day: due)
+                // 완료 행만 본다. 예전 버전 기기가 반복을 한 번 하는 일로 보고 적은 `completed_day`는 마감일을 옮기지 않으므로,
+                // 그것을 완료로 치면 이 반복이 다시는 나오지 않는다. 지난 일에 남겨 이 기기에서 끝내면 다음 마감일로 넘어간다.
+                return try !hasCompletionRow(db, taskID: task.id, day: due)
                     && rule.isWithinLimit(due, anchor: due, completions: completionCount(db, taskID: task.id))
             }
             .sorted {

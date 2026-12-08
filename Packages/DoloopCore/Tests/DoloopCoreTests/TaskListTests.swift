@@ -181,6 +181,18 @@ struct TaskListTests {
         #expect(try store.openTaskCounts()[""] == 1)
     }
 
+    @Test("예전 버전 기기가 끝낸 날 기준 반복을 마감 당일에 끝내도 지난 일에 남고, 이 기기에서 끝내면 다음 마감일로 넘어간다")
+    func oldDeviceCompletesRepeatOnDueDay() throws {
+        let clock = TestClock("2026-11-25 10:00")
+        let store = try makeStore(clock: clock)
+        let task = try store.createTask(TaskDraft(title: "화분 물", dueDay: day("2026-11-23"), repeatRule: try RepeatRule(.everyDays(3), basis: .completion)))
+        let old = ChangeEntry(id: "old", deviceID: "old-iphone", timestamp: Int64.max / 2, entity: "task", entityID: task.id, field: "completed_day", value: .text("2026-11-23"))
+        try store.importBatch(name: "old-iphone/1", entries: [old])
+        #expect(try store.overdueTasks(before: day("2026-11-25")).map(\.id) == [task.id])
+        try store.completeTask(id: task.id)
+        #expect(try store.task(id: task.id)?.dueDay == day("2026-11-28"))
+    }
+
     @Test("상위와 함께 지운 하위 작업은 휴지통에 따로 나오지 않는다")
     func trashHidesChildren() throws {
         let store = try makeStore()
