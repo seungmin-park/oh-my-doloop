@@ -113,6 +113,22 @@ struct TaskListTests {
         #expect(try store.task(id: second.id) != nil)
     }
 
+    @Test("상위 할 일을 영구 삭제하면 하위 작업도 모두 영구 삭제된다")
+    func purgeChildren() throws {
+        let store = try makeStore()
+        let parent = try store.createTask(TaskDraft(title: "상위"))
+        let early = try store.createTask(TaskDraft(title: "먼저 지운 하위", parentID: parent.id))
+        let late = try store.createTask(TaskDraft(title: "함께 지운 하위", parentID: parent.id))
+        try store.deleteTask(id: early.id)
+        try store.deleteTask(id: parent.id)
+        try store.purgeTask(id: parent.id)
+        #expect(try store.deletedTasks().isEmpty)
+        let purged = try store.dbQueue.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM task WHERE purged_at IS NOT NULL ORDER BY id")
+        }
+        #expect(Set(purged) == [parent.id, early.id, late.id])
+    }
+
     @Test("완료 목록에는 한 번 하는 일과 반복 회차가 최근 순으로 나온다")
     func completed() throws {
         let clock = TestClock("2026-11-24 10:00")

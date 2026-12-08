@@ -155,12 +155,17 @@ extension DoloopStore {
         }
     }
 
-    /// 휴지통에서 뺀다. 되살릴 수 없게 화면에서만 없애고, 변경 기록은 남는다.
+    /// 휴지통에서 뺀다. 되살릴 수 없게 화면에서만 없애고, 변경 기록은 남는다. 하위 작업도 모두 함께 뺀다.
     public func purgeTask(id: String) throws {
         try write { db, log in
             // 휴지통에 있는 일만 뺀다.
             guard try Int64.fetchOne(db, sql: "SELECT deleted_at FROM task WHERE id = ?", arguments: [id]) != nil else { return }
-            try log.apply(db, .task, id: id, fields: ["purged_at": log.now.databaseValue])
+            let stamp = log.now.databaseValue
+            try log.apply(db, .task, id: id, fields: ["purged_at": stamp])
+            // 상위 할 일을 영구 삭제하면 하위 작업도 모두 영구 삭제한다. 아직 지우지 않은 하위 작업도 함께 지운다.
+            for child in try String.fetchAll(db, sql: "SELECT id FROM task WHERE parent_id = ? AND purged_at IS NULL", arguments: [id]) {
+                try log.apply(db, .task, id: child, fields: ["deleted_at": stamp, "purged_at": stamp])
+            }
         }
     }
 
