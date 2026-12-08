@@ -129,6 +129,25 @@ struct TaskListTests {
         #expect(Set(purged) == [parent.id, early.id, late.id])
     }
 
+    @Test("상위를 지우는 동안 다른 기기가 붙인 하위 작업도 영구 삭제와 휴지통 비우기 모두에서 함께 지운다")
+    func purgeLiveChildren() throws {
+        for useEmpty in [false, true] {
+            let store = try makeStore()
+            let parent = try store.createTask(TaskDraft(title: "상위"))
+            try store.deleteTask(id: parent.id)
+            // 다른 기기가 상위를 지우기 전에 붙인 하위 작업이 늦게 도착한 상태.
+            let live = ChangeEntry(id: "c\(useEmpty)", deviceID: "iphone", timestamp: 1, entity: "task", entityID: "late-child", field: "parent_id", value: .text(parent.id))
+            let fields: [(String, FieldValue)] = [("title", .text("늦게 붙인 하위")), ("note", .text("")), ("schedule", .text("none")), ("weight", .text("light")), ("created_at", .integer(1))]
+            try store.importBatch(name: "iphone/\(useEmpty)", entries: [live] + fields.enumerated().map { index, pair in
+                ChangeEntry(id: "f\(useEmpty)\(index)", deviceID: "iphone", timestamp: 1, entity: "task", entityID: "late-child", field: pair.0, value: pair.1)
+            })
+            #expect(try store.openTasks(inList: nil).map(\.id) == ["late-child"])
+            if useEmpty { try store.emptyTrash() } else { try store.purgeTask(id: parent.id) }
+            #expect(try store.openTasks(inList: nil).isEmpty)
+            #expect(try store.deletedTasks().isEmpty)
+        }
+    }
+
     @Test("완료 목록에는 한 번 하는 일과 반복 회차가 최근 순으로 나온다")
     func completed() throws {
         let clock = TestClock("2026-11-24 10:00")

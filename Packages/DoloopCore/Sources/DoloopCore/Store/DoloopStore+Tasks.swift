@@ -160,12 +160,17 @@ extension DoloopStore {
         try write { db, log in
             // 휴지통에 있는 일만 뺀다.
             guard try Int64.fetchOne(db, sql: "SELECT deleted_at FROM task WHERE id = ?", arguments: [id]) != nil else { return }
-            let stamp = log.now.databaseValue
-            try log.apply(db, .task, id: id, fields: ["purged_at": stamp])
-            // 상위 할 일을 영구 삭제하면 하위 작업도 모두 영구 삭제한다. 아직 지우지 않은 하위 작업도 함께 지운다.
-            for child in try String.fetchAll(db, sql: "SELECT id FROM task WHERE parent_id = ? AND purged_at IS NULL", arguments: [id]) {
-                try log.apply(db, .task, id: child, fields: ["deleted_at": stamp, "purged_at": stamp])
-            }
+            try Self.purge(db, log, id: id)
+        }
+    }
+
+    /// 영구 삭제 표시를 남긴다. 상위 할 일이면 하위 작업도 모두 영구 삭제한다.
+    /// 다른 기기가 상위를 지우는 동안 붙여 목록에 보이던 하위 작업도 함께 지운다(영구 삭제와 휴지통 비우기가 같은 규칙).
+    private static func purge(_ db: Database, _ log: ChangeWriter, id: String) throws {
+        let stamp = log.now.databaseValue
+        try log.apply(db, .task, id: id, fields: ["purged_at": stamp])
+        for child in try String.fetchAll(db, sql: "SELECT id FROM task WHERE parent_id = ? AND purged_at IS NULL", arguments: [id]) {
+            try log.apply(db, .task, id: child, fields: ["deleted_at": stamp, "purged_at": stamp])
         }
     }
 
@@ -173,7 +178,7 @@ extension DoloopStore {
     public func emptyTrash() throws {
         try write { db, log in
             for id in try String.fetchAll(db, sql: "SELECT id FROM task WHERE deleted_at IS NOT NULL AND purged_at IS NULL") {
-                try log.apply(db, .task, id: id, fields: ["purged_at": log.now.databaseValue])
+                try Self.purge(db, log, id: id)
             }
         }
     }
