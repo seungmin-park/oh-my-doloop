@@ -1,5 +1,6 @@
 import DoloopCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Mac 사이드바: 오늘, 수집함, 폴더와 목록, 태그, 완료, 휴지통.
 /// 할 일을 목록·수집함에 끌어 놓으면 옮기고, 태그에 놓으면 태그를 붙인다. 목록을 폴더에 놓으면 폴더에 넣는다.
@@ -7,6 +8,7 @@ struct MacSidebar: View {
     @Bindable var model: TodayModel
     @State private var naming: Naming?
     @State private var name = ""
+    @State private var importing = false
 
     /// 이름을 받는 창. 새로 만들기와 이름 바꾸기에 쓴다.
     enum Naming: Identifiable {
@@ -44,6 +46,8 @@ struct MacSidebar: View {
             sectionHeader("목록") {
                 Button("새 목록") { ask(.newList(folderID: nil)) }
                 Button("새 폴더") { ask(.newFolder) }
+                Divider()
+                Button("TickTick 백업 가져오기…") { importing = true }
             }
             .dropDestination(for: String.self) { items, _ in dropLists(items, toFolder: nil) }
 
@@ -91,6 +95,9 @@ struct MacSidebar: View {
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .background(Theme.Colors.bgWindow)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+            if case .success(let url) = result { model.importTickTick(from: url) }
+        }
         .alert(naming?.title ?? "", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
             TextField("이름", text: $name)
             Button("취소", role: .cancel) { naming = nil }

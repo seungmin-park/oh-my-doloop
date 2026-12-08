@@ -374,6 +374,34 @@ extension TodayModel {
         }
     }
 
+    // MARK: 가져오기
+
+    /// TickTick 백업 CSV를 가져온다. 결과는 알림 띠로 알린다. 가져온 일은 TickTick id로 알아봐서 다시 가져와도 겹치지 않는다.
+    func importTickTick(from url: URL) {
+        let granted = url.startAccessingSecurityScopedResource()
+        defer { if granted { url.stopAccessingSecurityScopedResource() } }
+        let backup: TickTickBackup
+        do {
+            backup = try TickTickBackup(text: String(decoding: try Data(contentsOf: url), as: UTF8.self))
+        } catch TickTickBackup.ParseError.notBackup {
+            errorMessage = "TickTick 백업 파일이 아닙니다. TickTick 웹의 설정 → 계정 → 백업에서 만든 CSV를 고르세요"
+            return
+        } catch {
+            errorMessage = "파일을 읽지 못했습니다: \(error.localizedDescription)"
+            return
+        }
+        var report = TickTickImportReport()
+        perform {
+            report = try store.importTickTick(backup)
+        } toast: {
+            var message = "TickTick에서 할 일 \(report.addedTasks)개를 가져왔습니다"
+            if report.skippedTasks > 0 { message += ". 앞서 가져온 \(report.skippedTasks)개는 그대로 뒀습니다" }
+            if !report.unsupportedRepeats.isEmpty { message += ". 반복 \(report.unsupportedRepeats.count)개는 따르지 못해 반복 없이 넣었습니다" }
+            return Toast(message: message, undo: nil)
+        }
+        show(place: .inbox)
+    }
+
     // MARK: 휴지통
 
     func restoreFromTrash(_ id: String) {

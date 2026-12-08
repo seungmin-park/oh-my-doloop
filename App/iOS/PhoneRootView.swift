@@ -1,5 +1,6 @@
 import DoloopCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// iPhone 오늘 화면. 왼쪽 위 버튼으로 목록 화면에 들어간다.
 /// 할 일을 누르면 상세 시트가, 습관을 누르면 편집 시트가 올라온다.
@@ -104,6 +105,7 @@ struct PhonePlaces: View {
     let onOpen: (String) -> Void
     @State private var naming = false
     @State private var name = ""
+    @State private var importing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -131,13 +133,15 @@ struct PhonePlaces: View {
                     }
                     chip(.completed, "완료", count: nil)
                     chip(.trash, "휴지통", count: nil)
-                    Button { name = ""; naming = true } label: {
+                    Menu {
+                        Button("새 목록") { name = ""; naming = true }
+                        Button("TickTick 백업 가져오기…") { importing = true }
+                    } label: {
                         Image(systemName: "plus")
                             .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
                     }
-                    .buttonStyle(.plain)
                     .foregroundStyle(Theme.Colors.accent)
-                    .accessibilityLabel("새 목록")
+                    .accessibilityLabel("새 목록이나 가져오기")
                 }
                 .padding(.horizontal, Theme.Space.s4)
             }
@@ -148,6 +152,9 @@ struct PhonePlaces: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if model.place == .today { model.show(place: start) } }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+            if case .success(let url) = result { model.importTickTick(from: url) }
+        }
         .alert("새 목록", isPresented: $naming) {
             TextField("이름", text: $name)
             Button("취소", role: .cancel) {}
