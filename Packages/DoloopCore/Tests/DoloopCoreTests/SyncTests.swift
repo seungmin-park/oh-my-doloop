@@ -27,10 +27,10 @@ private final class MemoryTransport: SyncTransport, @unchecked Sendable {
         return batches[name] != nil
     }
 
-    func download(excluding known: Set<String>, ownDeviceID: String) throws -> [SyncBatch] {
+    func download(excluding known: Set<String>, ownDeviceID: String) throws -> SyncDownload {
         lock.lock()
         defer { lock.unlock() }
-        return batches.values.filter { !known.contains($0.name) && $0.deviceID != ownDeviceID }.sorted { $0.name < $1.name }
+        return SyncDownload(batches: batches.values.filter { !known.contains($0.name) && $0.deviceID != ownDeviceID }.sorted { $0.name < $1.name })
     }
 
     var count: Int {
@@ -230,6 +230,83 @@ struct SyncTests {
         #expect(Set(try phone.undatedTasks().map(\.title)) == ["처음 일", "옮긴 뒤 일"])
     }
 
+    @Test("폴더를 바꾸면 다른 기기에서 받은 기록도 새 폴더로 보낸다")
+    func switchFolderResendsReceived() throws {
+        let root = try tempFolder()
+        let old = FolderTransport(root: root.appendingPathComponent("old"))
+        let fresh = FolderTransport(root: root.appendingPathComponent("new"))
+        let oldPhone = try makeStore(device: "old-iphone")
+        _ = try oldPhone.createTask(TaskDraft(title: "옛 iPhone 일"))
+        _ = try SyncEngine(store: oldPhone, transport: old).run()
+        let mac = try makeStore(device: "mac", path: root.appendingPathComponent("mac.sqlite").path)
+        _ = try mac.createTask(TaskDraft(title: "Mac 일"))
+        _ = try SyncEngine(store: mac, transport: old).run()
+
+        // iPhone을 새로 설치해(새 id) 새 폴더를 쓴다. 옛 iPhone 기록은 Mac만 가지고 있다.
+        _ = try SyncEngine(store: mac, transport: fresh).run()
+        let newPhone = try makeStore(device: "new-iphone")
+        _ = try SyncEngine(store: newPhone, transport: fresh).run()
+        #expect(Set(try newPhone.undatedTasks().map(\.title)) == ["옛 iPhone 일", "Mac 일"])
+        #expect(try SyncEngine(store: mac, transport: fresh).run().sentEntries == 0)
+    }
+
+    @Test("받기만 한 기기도 폴더를 바꾸면 받은 기록을 새 폴더로 보낸다")
+    func receiveOnlyDeviceResends() throws {
+        let root = try tempFolder()
+        let old = FolderTransport(root: root.appendingPathComponent("old"))
+        let fresh = FolderTransport(root: root.appendingPathComponent("new"))
+        let mac = try makeStore(device: "mac")
+        _ = try mac.createTask(TaskDraft(title: "Mac 일"))
+        _ = try SyncEngine(store: mac, transport: old).run()
+        let phone = try makeStore(device: "iphone", path: root.appendingPathComponent("phone.sqlite").path)
+        _ = try SyncEngine(store: phone, transport: old).run()
+        #expect(try phone.lastSentBatchName() == nil)
+
+        #expect(try SyncEngine(store: phone, transport: fresh).run().sentEntries > 0)
+        let tablet = try makeStore(device: "tablet")
+        _ = try SyncEngine(store: tablet, transport: fresh).run()
+        #expect(try tablet.undatedTasks().map(\.title) == ["Mac 일"])
+    }
+
+    @Test("다시 보낼 때는 폴더에 남은 예전 묶음과 이름이 겹치지 않는다")
+    func resendUsesNewNames() throws {
+        let transport = MemoryTransport()
+        let mac = try makeStore(device: "mac")
+        _ = try mac.createTask(TaskDraft(title: "일"))
+        _ = try SyncEngine(store: mac, transport: transport).run()
+        let firstName = try #require(try mac.lastSentBatchName())
+        try mac.resetSent()
+        _ = try SyncEngine(store: mac, transport: transport).run()
+        let secondName = try #require(try mac.lastSentBatchName())
+        #expect(firstName != secondName)
+        #expect(secondName.hasSuffix("-r1"))
+    }
+
+    @Test("새 버전 앱이 쓴 묶음은 건너뛰고 읽지 못한 수를 알린다")
+    func newerFormatReported() throws {
+        let root = try tempFolder()
+        let transport = FolderTransport(root: root)
+        try transport.upload(SyncBatch(deviceID: "iphone", name: "iphone/000000000001-000000000001", entries: []))
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("tablet"), withIntermediateDirectories: true)
+        let newer = #"{"format":2,"deviceID":"tablet","name":"tablet/000000000001-000000000001","changes":[]}"#
+        try Data(newer.utf8).write(to: root.appendingPathComponent("tablet/000000000001-000000000001.json"))
+        let unknownKey = #"{"format":1,"deviceID":"tablet","name":"tablet/000000000002-000000000002","entries":[{"id":"x"}]}"#
+        try Data(unknownKey.utf8).write(to: root.appendingPathComponent("tablet/000000000002-000000000002.json"))
+        // 덜 받은 파일(온전하지 않은 JSON)은 다음에 다시 보므로 읽지 못한 것으로 세지 않는다.
+        try Data(#"{"format":1,"dev"#.utf8).write(to: root.appendingPathComponent("tablet/000000000003-000000000003.json"))
+
+        let download = try transport.download(excluding: [], ownDeviceID: "mac")
+        #expect(download.batches.map(\.name) == ["iphone/000000000001-000000000001"])
+        #expect(download.unreadable == ["tablet/000000000001-000000000001", "tablet/000000000002-000000000002"])
+
+        let mac = try makeStore(device: "mac")
+        let report = try SyncEngine(store: mac, transport: transport).run()
+        #expect(report.unreadableBatches == 2)
+        #expect(report.receivedBatches == 1)
+        // 받은 것으로 적지 않아 앱을 업데이트하면 받는다.
+        #expect(try SyncEngine(store: mac, transport: transport).run().unreadableBatches == 2)
+    }
+
     @Test("같은 이름의 다른 묶음은 덮어쓰지 않고, 같은 묶음은 다시 올려도 된다")
     func noOverwrite() throws {
         let transport = FolderTransport(root: try tempFolder())
@@ -338,9 +415,9 @@ struct SyncTests {
         try transport.upload(SyncBatch(deviceID: "iphone", name: "iphone/000000000001-000000000001", entries: []))
         let placeholder = root.appendingPathComponent("iphone/.000000000002-000000000003.json.icloud")
         try Data().write(to: placeholder)
-        let fromMac = try transport.download(excluding: [], ownDeviceID: "mac")
+        let fromMac = try transport.download(excluding: [], ownDeviceID: "mac").batches
         #expect(fromMac.map(\.name) == ["iphone/000000000001-000000000001"])
-        #expect(try transport.download(excluding: ["iphone/000000000001-000000000001"], ownDeviceID: "mac").isEmpty)
+        #expect(try transport.download(excluding: ["iphone/000000000001-000000000001"], ownDeviceID: "mac").batches.isEmpty)
         #expect(FolderTransport.batchFileName(".000000000002-000000000003.json.icloud") == "000000000002-000000000003")
         #expect(FolderTransport.batchFileName(".DS_Store") == nil)
     }

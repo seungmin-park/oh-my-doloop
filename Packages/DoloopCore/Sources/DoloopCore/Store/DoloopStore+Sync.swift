@@ -12,13 +12,15 @@ public struct OutgoingChanges: Sendable {
 extension DoloopStore {
     public var deviceIdentifier: String { deviceID }
 
-    /// 아직 보내지 않은, 이 기기에서 생긴 기록. 다른 기기에서 받은 기록은 다시 보내지 않는다.
+    /// 아직 보내지 않은, 이 기기에서 생긴 기록.
+    /// 다른 기기에서 받은 기록은 평소엔 다시 보내지 않지만, `resetSent()` 뒤에는 그때까지 받은 기록도 함께 보낸다.
     public func unsentChanges(limit: Int = 5_000) throws -> OutgoingChanges? {
         try dbQueue.read { db in
             let sent = try Int64.fetchOne(db, sql: "SELECT value FROM sync_state WHERE key = 'sent_seq'") ?? 0
+            let resendThrough = try Int64.fetchOne(db, sql: "SELECT value FROM sync_state WHERE key = 'resend_through'") ?? 0
             let rows = try Row.fetchAll(db, sql: """
-                SELECT * FROM change_log WHERE device_id = ? AND seq > ? ORDER BY seq LIMIT ?
-                """, arguments: [deviceID, sent, limit])
+                SELECT * FROM change_log WHERE seq > ? AND (device_id = ? OR seq <= ?) ORDER BY seq LIMIT ?
+                """, arguments: [sent, deviceID, resendThrough, limit])
             guard let first = rows.first, let last = rows.last else { return nil }
             return OutgoingChanges(entries: try rows.map(Self.decodeChange), lastSeq: last["seq"], firstSeq: first["seq"])
         }
@@ -45,11 +47,35 @@ extension DoloopStore {
         }
     }
 
-    /// 보낸 표시를 지워 이 기기의 기록을 처음부터 다시 보내게 한다. 동기화 폴더가 바뀌거나 비었을 때 쓴다.
+    /// 보낸 표시를 지워 이 기기가 가진 기록을 처음부터 다시 보내게 한다. 동기화 폴더가 바뀌거나 비었을 때 쓴다.
+    /// 다른 기기에서 받은 기록도 함께 보낸다. 그 기기가 새 폴더를 쓰지 않으면(다시 설치해 id가 바뀐 경우 등) 아무도 보내지 않기 때문이다.
     /// 받는 쪽은 기록 id로 중복을 거르므로 다시 보내도 결과가 같다.
+    /// 다시 보내는 묶음은 회차를 붙인 새 이름을 써서, 폴더에 남아 있는 예전 묶음과 이름이 겹치지 않게 한다.
     public func resetSent() throws {
         try dbQueue.write { db in
             try db.execute(sql: "DELETE FROM sync_state WHERE key IN ('sent_seq', 'last_sent_name')")
+            try db.execute(sql: """
+                INSERT INTO sync_state (key, value) VALUES ('resend_through', (SELECT COALESCE(MAX(seq), 0) FROM change_log))
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """)
+            try db.execute(sql: """
+                INSERT INTO sync_state (key, value) VALUES ('resend_round', 1)
+                ON CONFLICT(key) DO UPDATE SET value = value + 1
+                """)
+        }
+    }
+
+    /// `resetSent()`를 부른 횟수. 다시 보내는 묶음 이름에 붙인다.
+    public func resendRound() throws -> Int64 {
+        try dbQueue.read { db in
+            try Int64.fetchOne(db, sql: "SELECT value FROM sync_state WHERE key = 'resend_round'") ?? 0
+        }
+    }
+
+    /// 마지막으로 받아 넣은 묶음 이름. 받은 적이 없으면 `nil`.
+    public func lastReceivedBatchName() throws -> String? {
+        try dbQueue.read { db in
+            try String.fetchOne(db, sql: "SELECT name FROM sync_batch ORDER BY received_at DESC, rowid DESC LIMIT 1")
         }
     }
 

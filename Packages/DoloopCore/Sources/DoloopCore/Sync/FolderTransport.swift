@@ -26,10 +26,11 @@ public struct FolderTransport: SyncTransport {
         }
     }
 
-    public func download(excluding known: Set<String>, ownDeviceID: String) throws -> [SyncBatch] {
+    public func download(excluding known: Set<String>, ownDeviceID: String) throws -> SyncDownload {
         let manager = FileManager.default
-        guard manager.fileExists(atPath: root.path) else { return [] }
+        guard manager.fileExists(atPath: root.path) else { return SyncDownload(batches: []) }
         var batches: [SyncBatch] = []
+        var unreadable: [String] = []
         for device in try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]) {
             let deviceID = device.lastPathComponent
             guard deviceID != ownDeviceID, !deviceID.hasPrefix("."),
@@ -40,22 +41,33 @@ public struct FolderTransport: SyncTransport {
                 let name = "\(deviceID)/\(base)"
                 guard !known.contains(name) else { continue }
                 let real = device.appendingPathComponent(base + ".json")
-                // 아직 내려받지 않은 파일은 받기를 요청하고, 읽히지 않으면 다음 차례에 다시 본다.
+                // 아직 내려받지 않았거나 덜 받은 파일은 받기를 요청하고 다음 차례에 다시 본다.
                 try? manager.startDownloadingUbiquitousItem(at: real)
                 guard let data = try? coordinate(reading: real),
+                      (try? JSONSerialization.jsonObject(with: data)) != nil
+                else { continue }
+                // 온전한 JSON인데 읽지 못하면 새 버전 앱이 쓴 형식이다. 기다려도 읽히지 않으므로 따로 알린다.
+                guard let probe = try? JSONDecoder().decode(FormatProbe.self, from: data), probe.format <= SyncBatch.format,
                       let batch = try? JSONDecoder().decode(SyncBatch.self, from: data),
                       batch.name == name, batch.deviceID == deviceID
-                else { continue }
+                else {
+                    unreadable.append(name)
+                    continue
+                }
                 batches.append(batch)
             }
         }
-        return batches.sorted { $0.name < $1.name }
+        return SyncDownload(batches: batches.sorted { $0.name < $1.name }, unreadable: unreadable.sorted())
     }
 
     public func contains(batchNamed name: String) throws -> Bool {
         let file = fileURL(for: name)
         let placeholder = file.deletingLastPathComponent().appendingPathComponent(".\(file.lastPathComponent).icloud")
         return FileManager.default.fileExists(atPath: file.path) || FileManager.default.fileExists(atPath: placeholder.path)
+    }
+
+    private struct FormatProbe: Decodable {
+        let format: Int
     }
 
     func fileURL(for name: String) -> URL {

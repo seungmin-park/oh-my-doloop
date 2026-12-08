@@ -98,9 +98,7 @@ final class SyncController {
             running = false
             switch result {
             case .success(let report):
-                status = report.failedBatches > 0
-                    ? .failed("기록 묶음 \(report.failedBatches)개를 받지 못했습니다. 다음 동기화 때 다시 시도합니다")
-                    : .synced(Date())
+                status = Self.status(for: report)
                 if report.receivedEntries > 0 { model.reload() }
             case .failure(let error):
                 status = .failed(error.localizedDescription)
@@ -110,6 +108,17 @@ final class SyncController {
                 await syncNow()?.value
             }
         }
+    }
+
+    /// 받은 기록은 반영하되, 건너뛴 묶음이 있으면 "동기화됨" 대신 오류로 알린다.
+    static func status(for report: SyncReport, at date: Date = Date()) -> Status {
+        if report.unreadableBatches > 0 {
+            return .failed("다른 기기의 새 버전 앱이 쓴 기록 \(report.unreadableBatches)개를 읽지 못했습니다. 이 앱을 업데이트하세요")
+        }
+        if report.failedBatches > 0 {
+            return .failed("기록 묶음 \(report.failedBatches)개를 받지 못했습니다. 다음 동기화 때 다시 시도합니다")
+        }
+        return .synced(date)
     }
 
     /// 고친 직후 걸어 둔 동기화. 테스트에서 기다릴 때 쓴다.

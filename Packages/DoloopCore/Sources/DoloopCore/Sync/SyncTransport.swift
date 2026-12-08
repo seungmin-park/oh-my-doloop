@@ -18,12 +18,25 @@ public struct SyncBatch: Codable, Hashable, Sendable {
     }
 }
 
+/// 다른 기기에서 가져온 묶음.
+public struct SyncDownload: Sendable {
+    public var batches: [SyncBatch]
+    /// 이 앱이 읽지 못하는 묶음 이름(새 버전 앱이 쓴 형식 등). 앱을 업데이트해야 받을 수 있다.
+    public var unreadable: [String]
+
+    public init(batches: [SyncBatch], unreadable: [String] = []) {
+        self.batches = batches
+        self.unreadable = unreadable
+    }
+}
+
 /// 기록 묶음을 기기 사이에 옮기는 수단. 폴더, 서버, 같은 Wi-Fi 같은 차이는 이 뒤에 숨긴다.
 public protocol SyncTransport: Sendable {
     /// 이 기기의 묶음을 올린다. 같은 이름으로 다시 올려도 안전해야 한다.
     func upload(_ batch: SyncBatch) throws
-    /// 다른 기기의 묶음 중 `known`에 없는 것을 가져온다. 아직 받을 수 없는 묶음은 다음에 다시 시도하도록 건너뛴다.
-    func download(excluding known: Set<String>, ownDeviceID: String) throws -> [SyncBatch]
+    /// 다른 기기의 묶음 중 `known`에 없는 것을 가져온다. 아직 받을 수 없는 묶음은 다음에 다시 시도하도록 건너뛰고,
+    /// 받았지만 이 앱이 읽지 못하는 묶음은 `unreadable`에 적는다.
+    func download(excluding known: Set<String>, ownDeviceID: String) throws -> SyncDownload
     /// 그 이름의 묶음이 있는가. 마지막으로 보낸 묶음이 없으면(다른 폴더, 지워진 폴더) 처음부터 다시 보낸다.
     func contains(batchNamed name: String) throws -> Bool
 }
@@ -40,6 +53,8 @@ public struct SyncReport: Equatable, Sendable {
     public var receivedBatches = 0
     /// 받지 못하고 다음에 다시 시도할 묶음 수.
     public var failedBatches = 0
+    /// 이 앱이 읽지 못해 건너뛴 묶음 수. 앱을 업데이트해야 받는다.
+    public var unreadableBatches = 0
 
     public init() {}
 }
@@ -56,18 +71,27 @@ public struct SyncEngine: Sendable {
 
     public func run() throws -> SyncReport {
         var report = SyncReport()
-        if let last = try store.lastSentBatchName(), try !transport.contains(batchNamed: last) {
+        // 마지막으로 보내거나 받은 묶음이 폴더에 없으면 다른 폴더(또는 비운 폴더)다. 가진 기록을 모두 다시 보낸다.
+        if let anchor = try store.lastSentBatchName() ?? store.lastReceivedBatchName(),
+           try !transport.contains(batchNamed: anchor) {
             try store.resetSent()
         }
+        let round = try store.resendRound()
         while let outgoing = try store.unsentChanges() {
-            let name = "\(store.deviceIdentifier)/\(Self.padded(outgoing.firstSeq))-\(Self.padded(outgoing.lastSeq))"
+            var name = "\(store.deviceIdentifier)/\(Self.padded(outgoing.firstSeq))-\(Self.padded(outgoing.lastSeq))"
+            if round > 0 { name += "-r\(round)" }
             try transport.upload(SyncBatch(deviceID: store.deviceIdentifier, name: name, entries: outgoing.entries))
             try store.markSent(through: outgoing.lastSeq, batchName: name)
             report.sentEntries += outgoing.entries.count
         }
         let known = try store.receivedBatchNames()
-        for batch in try transport.download(excluding: known, ownDeviceID: store.deviceIdentifier)
-        where batch.deviceID != store.deviceIdentifier && batch.format <= SyncBatch.format {
+        let download = try transport.download(excluding: known, ownDeviceID: store.deviceIdentifier)
+        report.unreadableBatches = download.unreadable.count
+        for batch in download.batches where batch.deviceID != store.deviceIdentifier {
+            guard batch.format <= SyncBatch.format else {
+                report.unreadableBatches += 1
+                continue
+            }
             // 묶음 하나가 실패해도 다른 묶음은 받는다. 실패한 묶음은 받은 것으로 적지 않아 다음에 다시 시도한다.
             do {
                 report.receivedEntries += try store.importBatch(name: batch.name, entries: batch.entries)

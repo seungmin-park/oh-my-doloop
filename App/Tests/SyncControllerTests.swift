@@ -27,11 +27,11 @@ private final class FakeTransport: SyncTransport, @unchecked Sendable {
         batches[batch.name] = batch
     }
 
-    func download(excluding known: Set<String>, ownDeviceID: String) throws -> [SyncBatch] {
+    func download(excluding known: Set<String>, ownDeviceID: String) throws -> SyncDownload {
         lock.lock()
         defer { lock.unlock() }
         if failing { throw CocoaError(.fileReadUnknown) }
-        return batches.values.filter { !known.contains($0.name) && $0.deviceID != ownDeviceID }.sorted { $0.name < $1.name }
+        return SyncDownload(batches: batches.values.filter { !known.contains($0.name) && $0.deviceID != ownDeviceID }.sorted { $0.name < $1.name })
     }
 
     func contains(batchNamed name: String) throws -> Bool {
@@ -140,6 +140,30 @@ struct SyncControllerTests {
         await sync.syncNow()?.value
         guard case .synced = sync.status else { Issue.record("다시 시도하지 않음: \(sync.status)"); return }
         #expect(transport.uploaded == 1)
+    }
+
+    @Test("읽지 못한 묶음이 있으면 동기화됨 대신 앱 업데이트를 알린다")
+    func unreadableShown() {
+        var report = SyncReport()
+        report.receivedBatches = 2
+        report.unreadableBatches = 1
+        report.failedBatches = 1
+        guard case .failed(let message) = SyncController.status(for: report) else {
+            Issue.record("오류가 표시되지 않음")
+            return
+        }
+        #expect(message.contains("업데이트"))
+        report.unreadableBatches = 0
+        guard case .failed(let retry) = SyncController.status(for: report) else {
+            Issue.record("실패한 묶음이 표시되지 않음")
+            return
+        }
+        #expect(retry.contains("다시 시도"))
+        report.failedBatches = 0
+        guard case .synced = SyncController.status(for: report) else {
+            Issue.record("동기화됨이 표시되지 않음")
+            return
+        }
     }
 
     @Test("끄면 고쳐도 보내지 않는다")
