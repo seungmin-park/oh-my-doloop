@@ -3,12 +3,13 @@
 //
 // 모양: 오른쪽 위가 열린 원(반복) 안의 체크(할 일). 체크의 긴 획이 원의 틈으로 빠져나간다.
 // 색은 design/tokens.css의 --color-accent(라이트)와 흰색(--color-on-accent 라이트)이다.
+// 배경 아래쪽 색은 강조색을 어둡게 한 값이고, Mac 그림자는 아이콘에만 쓰는 값이다.
 import AppKit
 import CoreGraphics
 import Foundation
 
 let accent = CGColor(srgbRed: 0x0A / 255, green: 0x6A / 255, blue: 0x8F / 255, alpha: 1)
-let accentDeep = CGColor(srgbRed: 0x07 / 255, green: 0x4E / 255, blue: 0x6A / 255, alpha: 1)
+let accentDeep = CGColor(srgbRed: 0x0A / 255 * 0.74, green: 0x6A / 255 * 0.74, blue: 0x8F / 255 * 0.74, alpha: 1)
 let mark = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
 
 /// 1024 단위 좌표(y는 아래로)에서 그림 기호의 획들.
@@ -27,7 +28,7 @@ func markPaths() -> [CGPath] {
     return [ring, check]
 }
 
-/// 크기 `size` 픽셀의 아이콘. `inset`이면 macOS 모양(둥근 사각형, 여백, 그림자)으로 그린다.
+/// 크기 `size` 픽셀의 아이콘. `mac`이면 macOS 모양(둥근 사각형, 여백, 그림자)으로 그린다.
 func render(size: Int, mac: Bool) -> Data {
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
@@ -45,7 +46,8 @@ func render(size: Int, mac: Bool) -> Data {
         tile = CGRect(x: 100, y: 100, width: 824, height: 824)
         markScale = 824 / 1024
         context.saveGState()
-        context.setShadow(offset: CGSize(width: 0, height: 10), blur: 20,
+        // 그림자 offset과 blur는 뒤집기와 배율을 따르지 않는 픽셀 단위다. 아래로 향하게 하고 크기에 맞춰 줄인다.
+        context.setShadow(offset: CGSize(width: 0, height: -10 * scale), blur: 20 * scale,
                           color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.3))
         context.addPath(CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil))
         context.setFillColor(accent)
