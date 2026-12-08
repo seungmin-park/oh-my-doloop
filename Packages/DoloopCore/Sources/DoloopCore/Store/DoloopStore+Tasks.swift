@@ -178,6 +178,7 @@ extension DoloopStore {
         try dbQueue.read { db in
             try Row.fetchAll(db, sql: """
                 SELECT * FROM task WHERE deleted_at IS NOT NULL AND purged_at IS NULL AND \(Self.taskComplete)
+                  AND NOT EXISTS (SELECT 1 FROM task p WHERE p.id = task.parent_id AND p.deleted_at IS NOT NULL)
                 ORDER BY deleted_at DESC, id
                 """).map(Self.decodeTask)
         }
@@ -272,7 +273,7 @@ extension DoloopStore {
         try dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM task
-                WHERE deleted_at IS NULL AND due_day IS NULL AND completed_day IS NULL AND parent_id IS NULL AND \(Self.taskComplete)
+                WHERE deleted_at IS NULL AND due_day IS NULL AND completed_day IS NULL AND \(Self.topLevel) AND \(Self.taskComplete)
                 """)
             return try rows.map(Self.decodeTask).sorted {
                 ($0.schedule.sortPosition, $0.createdAt, $0.id) < ($1.schedule.sortPosition, $1.createdAt, $1.id)
@@ -285,9 +286,9 @@ extension DoloopStore {
         try dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM task
-                WHERE deleted_at IS NULL AND completed_day IS NULL AND parent_id IS NULL
-                  AND list_id IS ? AND \(Self.taskComplete)
-                """, arguments: [listID])
+                WHERE deleted_at IS NULL AND completed_day IS NULL AND \(Self.topLevel)
+                  AND \(listID == nil ? Self.inInbox : "list_id = ?") AND \(Self.taskComplete)
+                """, arguments: listID.map { [$0] } ?? [])
             return try rows.map(Self.decodeTask).sorted(by: Self.listOrder)
         }
     }
@@ -340,9 +341,9 @@ extension DoloopStore {
         try dbQueue.read { db in
             var counts: [String: Int] = [:]
             for row in try Row.fetchAll(db, sql: """
-                SELECT COALESCE(list_id, '') AS list, COUNT(*) AS count FROM task
-                WHERE deleted_at IS NULL AND completed_day IS NULL AND parent_id IS NULL AND \(Self.taskComplete)
-                GROUP BY COALESCE(list_id, '')
+                SELECT CASE WHEN \(Self.inInbox) THEN '' ELSE list_id END AS list, COUNT(*) AS count FROM task
+                WHERE deleted_at IS NULL AND completed_day IS NULL AND \(Self.topLevel) AND \(Self.taskComplete)
+                GROUP BY 1
                 """) {
                 counts[row["list"]] = row["count"]
             }
@@ -404,9 +405,13 @@ extension DoloopStore {
             try log.apply(db, .taskCompletion, id: completionID, fields: [
                 "completed_at": .null,
             ])
-            // 끝낸 날 기준 반복은 옮기기 전 마감일로 돌아간다.
+            // 끝낸 날 기준 반복은 가장 최근 회차를 되돌릴 때만 옮기기 전 마감일로 돌아간다.
+            // 그 뒤에 끝낸 회차가 있으면 마감일은 그 회차에서 센 날 그대로 둔다.
             if task.repeatRule?.countsFromCompletion == true,
-               let prior = try String.fetchOne(db, sql: "SELECT prior_due_day FROM task_completion WHERE id = ?", arguments: [completionID]) {
+               let prior = try String.fetchOne(db, sql: "SELECT prior_due_day FROM task_completion WHERE id = ?", arguments: [completionID]),
+               try Int.fetchOne(db, sql: """
+                   SELECT COUNT(*) FROM task_completion WHERE task_id = ? AND completed_at IS NOT NULL AND day > ?
+                   """, arguments: [id, target.description]) == 0 {
                 try log.apply(db, .task, id: id, fields: ["due_day": prior.databaseValue])
             }
         }
@@ -448,6 +453,16 @@ extension DoloopStore {
     }
 
     /// 다른 기기의 기록이 필드 일부만 도착한 행은 다 올 때까지 없는 것으로 본다.
+    /// 상위 할 일이 없거나 지워진 일. 다른 기기가 상위를 지우는 동안 붙인 하위 작업도 잃지 않고 보이게 한다.
+    static let topLevel = """
+        (task.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM task p WHERE p.id = task.parent_id AND p.deleted_at IS NULL))
+        """
+
+    /// 목록이 없거나 지워진(아직 도착하지 않은) 목록을 가리키는 일. 다른 기기가 목록을 지우는 동안 넣은 일도 수집함에 보인다.
+    static let inInbox = """
+        (task.list_id IS NULL OR NOT EXISTS (SELECT 1 FROM task_list l WHERE l.id = task.list_id AND l.deleted_at IS NULL AND l.name IS NOT NULL))
+        """
+
     static let taskComplete =
         "title IS NOT NULL AND note IS NOT NULL AND schedule IS NOT NULL AND weight IS NOT NULL AND created_at IS NOT NULL"
 

@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Testing
 @testable import DoloopCore
 
@@ -154,6 +155,29 @@ struct TaskListTests {
         #expect(try store.task(id: task.id)?.dueDay == day("2026-11-23"))
     }
 
+    @Test("끝낸 날 기준 반복의 지난 회차를 되돌려도 그 뒤에 끝낸 회차에서 센 마감일은 그대로다")
+    func reopenOlderCompletion() throws {
+        let clock = TestClock("2026-11-25 10:00")
+        let store = try makeStore(clock: clock)
+        let task = try store.createTask(TaskDraft(title: "화분 물", dueDay: day("2026-11-23"), repeatRule: try RepeatRule(.everyDays(3), basis: .completion)))
+        try store.completeTask(id: task.id)
+        clock.set("2026-11-28 10:00")
+        try store.completeTask(id: task.id)
+        #expect(try store.task(id: task.id)?.dueDay == day("2026-12-01"))
+        try store.reopenTask(id: task.id, on: day("2026-11-25"))
+        #expect(try store.task(id: task.id)?.dueDay == day("2026-12-01"))
+        #expect(try store.overdueTasks(before: day("2026-11-28")).isEmpty)
+    }
+
+    @Test("상위와 함께 지운 하위 작업은 휴지통에 따로 나오지 않는다")
+    func trashHidesChildren() throws {
+        let store = try makeStore()
+        let parent = try store.createTask(TaskDraft(title: "상위"))
+        _ = try store.createTask(TaskDraft(title: "하위", parentID: parent.id))
+        try store.deleteTask(id: parent.id)
+        #expect(try store.deletedTasks().map(\.title) == ["상위"])
+    }
+
     @Test("기억 곡선 할 일은 끝낼 때마다 간격이 늘어난다")
     func spacedTask() throws {
         let clock = TestClock("2026-11-23 10:00")
@@ -281,5 +305,74 @@ struct TaskListSyncTests {
         _ = try SyncEngine(store: mac, transport: transport).run()
         _ = try SyncEngine(store: phone, transport: transport).run()
         #expect(try phone.tagIDs(forTasks: [task.id])[task.id] == [blue.id])
+    }
+
+    @Test("목록·상위 할 일·폴더를 지우는 동안 다른 기기가 거기에 넣은 것은 수집함·상위 없음·폴더 밖으로 보인다")
+    func deleteWhileAdding() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("doloop-orphans-\(UUID().uuidString)")
+        let transport = FolderTransport(root: root)
+        let macClock = TestClock("2026-11-23 10:00")
+        let phoneClock = TestClock("2026-11-23 10:00")
+        let mac = try makeStore(device: "mac", clock: macClock)
+        let phone = try makeStore(device: "iphone", clock: phoneClock)
+        let folder = try mac.createFolder(name: "폴더")
+        let list = try mac.createList(name: "목록")
+        let parent = try mac.createTask(TaskDraft(title: "상위"))
+        _ = try SyncEngine(store: mac, transport: transport).run()
+        _ = try SyncEngine(store: phone, transport: transport).run()
+
+        macClock.set("2026-11-23 10:01")
+        try mac.deleteList(id: list.id)
+        try mac.deleteTask(id: parent.id)
+        try mac.deleteFolder(id: folder.id)
+        phoneClock.set("2026-11-23 10:02")
+        let late = try phone.createTask(TaskDraft(title: "늦게 넣은 일", listID: list.id))
+        let child = try phone.createTask(TaskDraft(title: "늦게 붙인 하위", parentID: parent.id))
+        let moved = try phone.createList(name: "옮긴 목록")
+        try phone.moveList(id: moved.id, toFolder: folder.id)
+        for _ in 0..<2 {
+            _ = try SyncEngine(store: mac, transport: transport).run()
+            _ = try SyncEngine(store: phone, transport: transport).run()
+        }
+        for store in [mac, phone] {
+            let inbox = Set(try store.openTasks(inList: nil).map(\.id))
+            #expect(inbox.contains(late.id))
+            #expect(inbox.contains(child.id))
+            #expect(try store.openTaskCounts()[""] == 2)
+            #expect(try store.lists().first { $0.id == moved.id }?.folderID == nil)
+        }
+    }
+}
+
+@Suite("v3 옮기기")
+struct MigrationTests {
+    @Test("예전 버전이 기록에만 남긴 목록·폴더 값은 업데이트하면 표에 채워진다")
+    func replayOnUpgrade() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("doloop-v2-\(UUID().uuidString).sqlite").path
+        do {
+            let queue = try DatabaseQueue(path: path)
+            try Schema.migrator.migrate(queue, upTo: "v2-sync")
+            try queue.write { db in
+                for (index, (field, value)) in [("name", "받은 폴더"), ("sort_order", "1")].enumerated() {
+                    try db.execute(sql: """
+                        INSERT INTO change_log (change_id, device_id, timestamp, entity, entity_id, field, value)
+                        VALUES (?, 'mac', 1, 'list_folder', 'f1', ?, ?)
+                        """, arguments: ["c\(index)", field, value])
+                }
+            }
+        }
+        let store = try DoloopStore(path: path, deviceID: "iphone")
+        #expect(try store.folders().map(\.name) == ["받은 폴더"])
+    }
+
+    @Test("끝낸 날 기준이나 횟수 제한이 붙은 반복은 예전 버전이 모르는 종류 이름으로 저장한다")
+    func extendedKind() throws {
+        let plain = try RepeatRule(.everyDays(2)).storageValue
+        let extended = try RepeatRule(.everyDays(2), basis: .completion).storageValue
+        let limited = try RepeatRule(.everyWeeks(1, on: [.monday]), limit: 3).storageValue
+        #expect(plain.contains(#""kind":"days""#))
+        #expect(extended.contains(#""kind":"days+""#))
+        #expect(limited.contains(#""kind":"weeks+""#))
+        #expect(RepeatRule(storageValue: extended)?.basis == .completion)
     }
 }

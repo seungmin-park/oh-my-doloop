@@ -157,6 +157,8 @@ public struct RepeatRule: Hashable, Codable, Sendable {
         return nil
     }
 
+    private static let extendedSuffix = "+"
+
     private struct Payload: Codable {
         var kind: String
         var every: Int?
@@ -192,6 +194,10 @@ public struct RepeatRule: Hashable, Codable, Sendable {
             payload.from = Basis.completion.rawValue
         }
         payload.limit = limit
+        // 끝낸 날 기준이나 횟수 제한이 붙은 규칙은 종류 이름을 바꿔, 이를 모르는 예전 버전이 일부만 읽지 않고 통째로 건너뛰게 한다.
+        if payload.from != nil || payload.limit != nil, !payload.kind.hasSuffix(Self.extendedSuffix) {
+            payload.kind += Self.extendedSuffix
+        }
         try payload.encode(to: encoder)
     }
 
@@ -212,7 +218,8 @@ public struct RepeatRule: Hashable, Codable, Sendable {
             return value
         }
         let cadence: Cadence
-        switch payload.kind {
+        let kind = payload.kind.hasSuffix(Self.extendedSuffix) ? String(payload.kind.dropLast(Self.extendedSuffix.count)) : payload.kind
+        switch kind {
         case "days": cadence = .everyDays(try required(payload.every))
         case "weeks": cadence = .everyWeeks(try required(payload.every), on: try weekdays(payload.weekdays))
         case "months": cadence = .everyMonths(try required(payload.every), dayOfMonth: try required(payload.dayOfMonth))

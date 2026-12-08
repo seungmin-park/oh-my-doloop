@@ -51,10 +51,17 @@ extension DoloopStore {
 
     public func lists() throws -> [TaskList] {
         try dbQueue.read { db in
-            try Row.fetchAll(db, sql: """
+            let lists = try Row.fetchAll(db, sql: """
                 SELECT * FROM task_list WHERE deleted_at IS NULL AND name IS NOT NULL ORDER BY COALESCE(sort_order, 0), id
                 """).map { row in
                 TaskList(id: row["id"], name: row["name"], folderID: row["folder_id"], sortOrder: row["sort_order"] ?? 0)
+            }
+            // 다른 기기가 지운 폴더로 옮긴 목록은 폴더 밖에 보인다.
+            let folders = Set(try String.fetchAll(db, sql: "SELECT id FROM list_folder WHERE deleted_at IS NULL AND name IS NOT NULL"))
+            return lists.map { list in
+                var list = list
+                if let folder = list.folderID, !folders.contains(folder) { list.folderID = nil }
+                return list
             }
         }
     }
