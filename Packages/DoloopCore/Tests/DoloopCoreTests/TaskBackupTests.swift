@@ -83,6 +83,21 @@ struct TaskBackupTests {
         #expect(try store.task(id: "imported-t8")?.schedule == .time(WallTime("14:00")!))
     }
 
+    @Test("가져온 목록을 지우거나 이름을 바꾼 뒤 다시 가져와도 되살리거나 옛 이름으로 돌리지 않는다")
+    func reimportKeepsListEdits() throws {
+        let store = try makeStore()
+        _ = try store.importTaskBackup(TaskBackup(text: sample))
+        try store.renameList(id: "imported-list:여행 준비", to: "여행")
+        try store.deleteList(id: "imported-list:회사")
+        _ = try store.importTaskBackup(TaskBackup(text: sample))
+        #expect(try store.lists().map(\.name) == ["여행"])
+        let log = try store.changeLog().filter { $0.entityID == "imported-list:회사" && $0.field == "deleted_at" }
+        #expect(log.count == 2)
+        // 표와 기록의 최종값이 같다.
+        try store.dbQueue.write { db in try Schema.replayLog(db) }
+        #expect(try store.lists().map(\.name) == ["여행"])
+    }
+
     @Test("두 기기에서 같은 백업을 가져와도 목록이 겹치지 않고, 한쪽에서 고친 내용이 이긴다")
     func twoDevices() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("doloop-import-\(UUID().uuidString)")
