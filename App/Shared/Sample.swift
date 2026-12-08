@@ -22,7 +22,22 @@ enum Sample {
         _ = try store.createTask(TaskDraft(title: "장보기 목록 정리", note: "집안일", schedule: .band(.day), dueDay: today))
         let call = try store.createTask(TaskDraft(title: "치과 예약 전화", note: "집안일", schedule: .time(WallTime(hour: 14, minute: 0)!), dueDay: today))
         try store.completeTask(id: call.id)
-        _ = try store.createTask(TaskDraft(title: "여행 숙소 비교", note: "여행 준비"))
+        let personal = try store.createFolder(name: "개인")
+        let home = try store.createList(name: "집안일", folderID: personal.id)
+        let trip = try store.createList(name: "여행 준비", folderID: personal.id)
+        let work = try store.createList(name: "회사")
+        let hotel = try store.createTask(TaskDraft(title: "여행 숙소 비교", note: "후기 많은 곳 위주로", listID: trip.id))
+        try store.addChecklistItem("교통 좋은 곳", toTask: hotel.id)
+        let checked = try store.addChecklistItem("조식 포함", toTask: hotel.id)
+        try store.updateChecklistItem(id: checked.id, isDone: true)
+        _ = try store.createTask(TaskDraft(title: "항공권 가격 알림 확인", parentID: hotel.id))
+        _ = try store.createTask(TaskDraft(title: "화분 물 주기", dueDay: today.adding(days: -2), repeatRule: try RepeatRule(.everyDays(4), basis: .completion), listID: home.id))
+        _ = try store.createTask(TaskDraft(title: "분기 보고서 초안", schedule: .band(.morning), dueDay: today.adding(days: 3), weight: .heavy, listID: work.id))
+        let review = try store.createTask(TaskDraft(title: "회의록 정리", dueDay: today.adding(days: -1), listID: work.id))
+        let urgent = try store.createTag(name: "급함")
+        try store.setTags([urgent.id], forTask: review.id)
+        _ = try store.createTask(TaskDraft(title: "영어 단어 복습", dueDay: today, repeatRule: try RepeatRule(.spaced)))
+        _ = try store.createTask(TaskDraft(title: "새 노트 정리", note: "목록 없이 수집함에 둔 일"))
     }
 }
 #endif

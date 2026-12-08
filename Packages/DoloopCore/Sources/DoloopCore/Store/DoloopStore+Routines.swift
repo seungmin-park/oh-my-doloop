@@ -255,6 +255,7 @@ extension DoloopStore {
     private func versionFields(_ draft: RoutineDraft, anchor: LogicalDay) throws -> [String: DatabaseValue] {
         let title = try cleanedTitle(draft.title)
         guard draft.maxCountPerDay >= 1 else { throw DoloopError.invalidCount }
+        guard draft.repeatRule.isRoutineCompatible else { throw DoloopError.unsupportedRepeat }
         guard draft.repeatRule.nextOccurrence(onOrAfter: anchor, anchor: anchor) != nil else {
             throw DoloopError.repeatNeverOccurs
         }

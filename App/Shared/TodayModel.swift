@@ -30,6 +30,17 @@ enum ItemID: Hashable {
     case task(String)
 }
 
+/// 사이드바에서 고른 곳.
+enum Place: Hashable {
+    case today
+    /// 목록 없는 할 일.
+    case inbox
+    case list(String)
+    case tag(String)
+    case completed
+    case trash
+}
+
 /// 하루 줄기의 시간대 묶음. 시간을 정하지 않은 항목은 `anytime`.
 enum Period: CaseIterable, Hashable {
     case morning, day, evening, anytime
@@ -79,6 +90,31 @@ final class TodayModel {
     var undoManager: UndoManager?
     /// 이 기기에서 무언가를 고친 뒤 부른다. 동기화가 잠깐 뒤 보내도록 쓴다.
     var onLocalChange: (() -> Void)?
+    /// 다시 읽은 뒤 부른다. 기기 알림을 다시 예약하는 데 쓴다.
+    var onReload: (() -> Void)?
+
+    // 목록과 사이드바
+    /// 사이드바에서 고른 곳. 바꿀 때는 `show(place:)`를 쓴다. 아래 값들은 `loadPlaces()`가 채운다.
+    var place: Place = .today
+    var folders: [ListFolder] = []
+    var lists: [TaskList] = []
+    var tags: [Tag] = []
+    /// 목록 id마다 남은 일 수. 수집함은 `""`.
+    var listCounts: [String: Int] = [:]
+    /// 고른 목록·태그의 남은 일.
+    var placeTasks: [DoloopTask] = []
+    var completedTasks: [TaskOccurrence] = []
+    var trashTasks: [DoloopTask] = []
+    /// 오늘 끝낸 할 일 id. 목록 화면의 체크 표시에 쓴다.
+    var doneTodayIDs: Set<String> = []
+    /// 할 일 id마다 붙은 태그 id.
+    var taskTags: [String: [String]] = [:]
+    /// 오늘 화면의 지난 일. 하루 줄기와 따로 위에 모아 보여 준다.
+    private(set) var overdueIDs: [String] = []
+    /// 목록 화면을 무게로 묶어 보는가.
+    var groupByWeight = false
+    /// 다시 읽을 때마다 늘어난다. 저장소에서 바로 읽는 상세 칸이 이 값을 보고 다시 그린다.
+    private(set) var revision = 0
 
     private let clock: () -> Date
     private let calendar: Calendar
@@ -104,14 +140,26 @@ final class TodayModel {
         do {
             let occurrences = try store.routines(on: day)
             var taskRows = try store.tasks(on: day).map { ($0.task, $0.isCompleted) }
+            var overdue: [DoloopTask] = []
             if isToday {
                 // 마감이 지난 일과 날짜 없는 일도 끝낼 때까지 오늘에 남긴다.
                 let shown = Set(taskRows.map(\.0.id))
-                let extra = try store.overdueTasks(before: day) + store.undatedTasks()
-                taskRows += extra.filter { !shown.contains($0.id) }.map { ($0, false) }
+                overdue = try store.overdueTasks(before: day).filter { !shown.contains($0.id) }
+                let undated = try store.undatedTasks().filter { !shown.contains($0.id) }
+                taskRows += (overdue + undated).map { ($0, false) }
             }
+            overdueIDs = overdue.map(\.id)
             routines = Dictionary(uniqueKeysWithValues: occurrences.map { ($0.routine.id, $0) })
-            tasks = Dictionary(uniqueKeysWithValues: taskRows.map { ($0.0.id, $0.0) })
+            try loadPlaces()
+            var known = Dictionary(taskRows.map { ($0.0.id, $0.0) }, uniquingKeysWith: { first, _ in first })
+            for task in placeTasks + trashTasks + completedTasks.map(\.task) where known[task.id] == nil {
+                known[task.id] = task
+            }
+            if case .task(let id)? = selection, known[id] == nil, let task = try store.task(id: id) {
+                known[id] = task
+            }
+            tasks = known
+            taskTags = try store.tagIDs(forTasks: Array(known.keys))
             let routineItems = occurrences.map { occurrence in
                 TodayItem(
                     id: .routine(occurrence.routine.id),
@@ -133,16 +181,32 @@ final class TodayModel {
                 )
             }
             items = (routineItems + taskItems).sorted(by: Self.order)
-            if let selection, !items.contains(where: { $0.id == selection }) {
-                self.selection = nil
+            switch selection {
+            case .routine?:
+                if !items.contains(where: { $0.id == selection }) { selection = nil }
+            case .task(let id)?:
+                if tasks[id] == nil { selection = nil }
+            case nil:
+                break
             }
+            revision += 1
+            onReload?()
         } catch {
             errorMessage = "불러오지 못했습니다: \(error.localizedDescription)"
         }
     }
 
+    /// 하루 줄기의 한 시간대. 지난 일은 따로 보여 주므로 뺀다.
     func items(in period: Period) -> [TodayItem] {
-        items.filter { Period($0.schedule) == period }
+        let overdue = Set(overdueIDs)
+        return items.filter { item in
+            if case .task(let id) = item.id, overdue.contains(id) { return false }
+            return Period(item.schedule) == period
+        }
+    }
+
+    var overdueItems: [TodayItem] {
+        overdueIDs.compactMap { id in items.first { $0.id == .task(id) } }
     }
 
     /// 지금 표시보다 위(이미 지난 쪽)에 놓을 항목인가. 시각이 있으면 시각으로, 시간대만 있으면 그 시간대가 시작됐는지로 본다.
@@ -333,7 +397,7 @@ final class TodayModel {
 
     // MARK: 내부
 
-    private func perform(_ change: () throws -> Void, toast makeToast: () -> Toast) {
+    func perform(_ change: () throws -> Void, toast makeToast: () -> Toast) {
         do {
             try change()
             let made = makeToast()
@@ -359,6 +423,8 @@ final class TodayModel {
         case .notScheduled: "그날 할 일이 아닙니다"
         case .repeatNeedsDueDay: "반복하는 일은 마감을 비울 수 없습니다"
         case .deleted, .notFound: "이미 지운 항목입니다"
+        case .repeatNeverOccurs: "이 반복은 오는 날이 없습니다"
+        case .unsupportedRepeat: "습관에는 쓸 수 없는 반복입니다"
         default: "저장하지 못했습니다: \(error.localizedDescription)"
         }
     }

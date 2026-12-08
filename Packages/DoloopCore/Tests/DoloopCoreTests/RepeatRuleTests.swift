@@ -108,6 +108,10 @@ struct RepeatRuleTests {
             try RepeatRule(.everyWeeks(1, on: [.monday])),
             try RepeatRule(.everyMonths(3, dayOfMonth: 31), excluding: [.sunday]),
             try RepeatRule(.timesPerWeek(3)),
+            try RepeatRule(.workdays, excluding: [.friday]),
+            try RepeatRule(.spaced, limit: 6),
+            try RepeatRule(.everyDays(3), basis: .completion),
+            try RepeatRule(.everyWeeks(1, on: [.monday]), limit: 10),
         ]
         for rule in rules {
             #expect(RepeatRule(storageValue: rule.storageValue) == rule)
@@ -115,9 +119,55 @@ struct RepeatRuleTests {
     }
 
     @Test("손상된 저장값은 규칙이 되지 않는다", arguments: [
-        "", "{}", #"{"kind":"days"}"#, #"{"kind":"days","every":0}"#, #"{"kind":"weeks","every":1,"weekdays":[8]}"#, #"{"kind":"other","every":1}"#,
+        "", "{}", #"{"kind":"days"}"#, #"{"kind":"days","every":1,"from":"later"}"#, #"{"kind":"days","every":1,"limit":0}"#, #"{"kind":"days","every":0}"#, #"{"kind":"weeks","every":1,"weekdays":[8]}"#, #"{"kind":"other","every":1}"#,
     ])
     func corrupt(_ text: String) {
         #expect(RepeatRule(storageValue: text) == nil)
+    }
+
+    @Test("근무일은 월~금이고 예외 요일을 뺀다")
+    func workdays() throws {
+        let rule = try RepeatRule(.workdays, excluding: [.wednesday])
+        #expect(days(rule, anchor: "2026-11-23", from: "2026-11-23", to: "2026-11-30")
+            == ["2026-11-23", "2026-11-24", "2026-11-26", "2026-11-27", "2026-11-30"])
+        #expect(throws: RepeatRuleError.allDaysExcluded) {
+            try RepeatRule(.workdays, excluding: [.monday, .tuesday, .wednesday, .thursday, .friday])
+        }
+    }
+
+    @Test("끝낸 날 기준이면 마감일 하루에만 오고 다음 마감일은 끝낸 날에서 센다")
+    func completionBasis() throws {
+        let rule = try RepeatRule(.everyDays(3), basis: .completion)
+        #expect(days(rule, anchor: "2026-11-23", from: "2026-11-20", to: "2026-11-30") == ["2026-11-23"])
+        #expect(rule.nextDue(afterCompleting: day("2026-11-25"), completions: 1) == day("2026-11-28"))
+        let weekly = try RepeatRule(.everyWeeks(1, on: [.monday, .thursday]), basis: .completion)
+        #expect(weekly.nextDue(afterCompleting: day("2026-11-24"), completions: 1) == day("2026-11-26"))
+        #expect(throws: RepeatRuleError.unsupportedBasis) { try RepeatRule(.timesPerWeek(2), basis: .completion) }
+    }
+
+    @Test("기억 곡선은 1·1·2·3·8일 뒤, 그다음 15일마다")
+    func spaced() throws {
+        let rule = try RepeatRule(.spaced)
+        #expect(rule.basis == .completion)
+        var cursor = day("2026-11-23")
+        var gaps: [Int] = []
+        for done in 1...7 {
+            let next = try #require(rule.nextDue(afterCompleting: cursor, completions: done))
+            gaps.append(next.days(since: cursor))
+            cursor = next
+        }
+        #expect(gaps == [1, 1, 2, 3, 8, 15, 15])
+    }
+
+    @Test("n회 뒤 끝내기: 기준일 기준은 예정 회차, 끝낸 날 기준은 끝낸 횟수를 센다")
+    func limit() throws {
+        let rule = try RepeatRule(.everyDays(2), limit: 3)
+        let anchor = day("2026-11-23")
+        #expect(rule.isWithinLimit(day("2026-11-27"), anchor: anchor, completions: 0))
+        #expect(!rule.isWithinLimit(day("2026-11-29"), anchor: anchor, completions: 0))
+        let byCompletion = try RepeatRule(.everyDays(1), basis: .completion, limit: 2)
+        #expect(byCompletion.nextDue(afterCompleting: anchor, completions: 1) == day("2026-11-24"))
+        #expect(byCompletion.nextDue(afterCompleting: anchor, completions: 2) == nil)
+        #expect(throws: RepeatRuleError.invalidLimit) { try RepeatRule(.everyDays(1), limit: 0) }
     }
 }

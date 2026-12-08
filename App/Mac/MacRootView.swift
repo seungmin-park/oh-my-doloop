@@ -1,7 +1,7 @@
 import DoloopCore
 import SwiftUI
 
-/// Mac 3단 창: 사이드바, 오늘, 상세.
+/// Mac 3단 창: 사이드바, 오늘이나 목록, 상세.
 struct MacRootView: View {
     @Bindable var model: TodayModel
     let sync: SyncController
@@ -14,13 +14,19 @@ struct MacRootView: View {
             sidebar
                 .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
         } content: {
-            TodayView(model: model, onOpen: { model.selection = $0 }, onEdit: { editing = $0 })
+            content
                 .focusable()
                 .focusEffectDisabled()
                 .onKeyPress(characters: .init(charactersIn: "1230")) { press in
                     statusKey(press.characters)
                 }
-                .onDeleteCommand { if let id = model.selection { model.delete(id) } }
+                .onDeleteCommand {
+                    switch model.selection {
+                    case .task(let id)? where model.place != .today: model.deleteTask(id)
+                    case let id?: model.delete(id)
+                    case nil: break
+                    }
+                }
                 .navigationSplitViewColumnWidth(min: Theme.Size.widthForm, ideal: Theme.Size.widthForm + Theme.Size.widthDetail)
         } detail: {
             DetailPane(model: model, onEdit: { editing = $0 })
@@ -49,39 +55,26 @@ struct MacRootView: View {
     }
 
     private var sidebar: some View {
-        List {
-            HStack(spacing: Theme.Space.s2) {
-                Image(systemName: "calendar")
-                    .font(.system(size: Theme.Icon.row))
-                    .foregroundStyle(Theme.Colors.accent)
-                Text("오늘").font(Theme.font(.body, .medium))
-                Spacer()
-                Text("\(model.openCount)")
-                    .font(Theme.font(.caption))
-                    .foregroundStyle(Theme.Colors.textTertiary)
-                    .accessibilityLabel("남은 항목 \(model.openCount)개")
+        MacSidebar(model: model)
+            .safeAreaInset(edge: .bottom) {
+                Button { showingSync = true } label: {
+                    SyncStatusLabel(sync: sync)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Theme.Space.s4)
+                        .frame(height: Theme.Size.rowSidebar)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, Theme.Space.s2)
             }
-            .frame(height: Theme.Size.rowSidebar)
-            .padding(.horizontal, Theme.Space.s2)
-            .background(Theme.Colors.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            .onTapGesture { model.show(day: model.today) }
+    }
+
+    @ViewBuilder private var content: some View {
+        if model.place == .today {
+            TodayView(model: model, onOpen: { model.selection = $0 }, onEdit: { editing = $0 })
+        } else {
+            TaskListView(model: model, onOpen: { model.selection = .task($0) })
         }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            Button { showingSync = true } label: {
-                SyncStatusLabel(sync: sync)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Theme.Space.s4)
-                    .frame(height: Theme.Size.rowSidebar)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.bottom, Theme.Space.s2)
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.Colors.bgWindow)
     }
 
     @ViewBuilder private var toast: some View {

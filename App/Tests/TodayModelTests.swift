@@ -241,3 +241,72 @@ struct TodayModelTests {
         #expect(Josa.eulReul("Run") == "Run를")
     }
 }
+
+@MainActor
+@Suite("목록 화면")
+struct TaskPlacesTests {
+    @Test("지난 일은 하루 줄기에서 빠져 따로 모이고, 모두 오늘로 옮긴 뒤 되돌릴 수 있다")
+    func overdueSection() throws {
+        let clock = Clock("2026-11-23 17:40")
+        let model = try makeModel(clock)
+        model.add("세금 자료")
+        clock.set("2026-11-24 09:00")
+        model.tick()
+        #expect(model.overdueItems.map(\.title) == ["세금 자료"])
+        #expect(model.items(in: .anytime).isEmpty)
+        model.moveOverdueToToday()
+        #expect(model.overdueItems.isEmpty)
+        #expect(model.items(in: .anytime).map(\.title) == ["세금 자료"])
+        model.undo()
+        #expect(model.overdueItems.map(\.title) == ["세금 자료"])
+    }
+
+    @Test("목록을 고르면 그 목록에 할 일을 더하고, 무게로 묶어 본다")
+    func addInList() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let list = try #require(model.createList("집안일"))
+        #expect(model.place == .list(list.id))
+        #expect(model.addTask("빨래"))
+        #expect(model.addTask("대청소"))
+        guard case .task(let id) = model.selection else { Issue.record("고른 일 없음"); return }
+        model.update(task: id, TaskPatch(weight: .heavy))
+        #expect(model.placeTasks.count == 2)
+        #expect(model.listCounts[list.id] == 2)
+        model.groupByWeight = true
+        #expect(model.placeSections.map(\.title) == ["무거운 일, 1시간 이상", "가벼운 일, 30분 이내"])
+        model.undo()
+        #expect(model.tasks[id]?.weight == .light)
+    }
+
+    @Test("태그 화면에서 더한 일에는 그 태그가 붙고, 지운 일은 휴지통에 보인다")
+    func tagAndTrash() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let tag = try model.store.createTag(name: "급함")
+        model.show(place: .tag(tag.id))
+        #expect(model.addTask("전화하기"))
+        guard case .task(let id) = model.selection else { Issue.record("고른 일 없음"); return }
+        #expect(model.tagNames(of: id) == ["급함"])
+        model.deleteTask(id)
+        model.show(place: .trash)
+        #expect(model.trashTasks.map(\.title) == ["전화하기"])
+        model.restoreFromTrash(id)
+        #expect(model.trashTasks.isEmpty)
+    }
+
+    @Test("상세 칸에서 체크 항목과 하위 작업을 더하고 체크한다")
+    func detail() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        model.show(place: .inbox)
+        model.addTask("여행 준비")
+        guard case .task(let id) = model.selection else { Issue.record("고른 일 없음"); return }
+        model.addChecklistItem("여권", to: id)
+        model.addSubtask("숙소 예약", to: id)
+        let detail = try #require(model.detail(of: id))
+        #expect(detail.checklist.map(\.title) == ["여권"])
+        #expect(detail.subtasks.map(\.task.title) == ["숙소 예약"])
+        model.toggleChecklistItem(detail.checklist[0])
+        #expect(model.detail(of: id)?.checklist.first?.isDone == true)
+        model.toggleTask(detail.subtasks[0].task.id)
+        #expect(model.detail(of: id)?.subtasks.first?.isDone == true)
+    }
+}

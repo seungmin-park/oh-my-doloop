@@ -7,6 +7,12 @@ enum ChangeEntity: String, CaseIterable {
     case routine
     case routineVersion = "routine_version"
     case routineRecord = "routine_record"
+    case listFolder = "list_folder"
+    case taskList = "task_list"
+    case tag
+    case taskTag = "task_tag"
+    case checklistItem = "checklist_item"
+    case reminder
 }
 
 enum Schema {
@@ -19,6 +25,11 @@ enum Schema {
         }
         migrator.registerMigration("v2-sync") { db in
             try db.execute(sql: v2Sync)
+        }
+        migrator.registerMigration("v3-tasks") { db in
+            try db.execute(sql: v3Tasks)
+            // 예전 버전이 받았지만 표나 열이 없어 기록에만 남긴 값을 새 표와 열에 채운다.
+            try replayLog(db)
         }
         return migrator
     }
@@ -33,6 +44,98 @@ enum Schema {
         name TEXT PRIMARY KEY,
         received_at INTEGER NOT NULL
     ) STRICT;
+    """
+
+    /// 변경 기록의 필드마다 가장 나중 값을 표에 다시 쓴다. 표가 기록과 같으면 아무것도 바뀌지 않는다.
+    /// 이 앱이 읽지 못하는 값과 제약에 걸리는 값은 받을 때처럼 건너뛴다.
+    static func replayLog(_ db: Database) throws {
+        let entries = try Row.fetchAll(db, sql: "SELECT * FROM change_log ORDER BY seq").map(DoloopStore.decodeChange)
+        let latest = FieldMerge.merge(entries)
+        var columns: [String: Set<String>] = [:]
+        for (key, entry) in latest.sorted(by: { ($0.key.entity, $0.key.entityID, $0.key.field) < ($1.key.entity, $1.key.entityID, $1.key.field) }) {
+            guard key.field != "id", let entity = ChangeEntity(rawValue: key.entity) else { continue }
+            let table = entity.rawValue
+            if columns[table] == nil { columns[table] = Set(try db.columns(in: table).map(\.name)) }
+            guard columns[table]?.contains(key.field) == true,
+                  DoloopStore.isReadable(table: entity, field: key.field, value: entry.value)
+            else { continue }
+            do {
+                try db.inSavepoint {
+                    try db.execute(sql: """
+                        INSERT INTO \(table) (id, \(key.field)) VALUES (?, ?)
+                        ON CONFLICT(id) DO UPDATE SET \(key.field) = excluded.\(key.field)
+                        """, arguments: [key.entityID, entry.value.databaseValue])
+                    return .commit
+                }
+            } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
+                continue
+            }
+        }
+    }
+
+    /// 목록·폴더·태그·체크 항목·알림을 동기화 대상으로 넣는다.
+    /// v1의 이 표들은 쓰는 곳이 없어 비어 있으므로, 필드가 하나씩 도착해도 들어가도록 제약을 풀어 다시 만든다.
+    private static let v3Tasks = """
+    DROP TABLE task_list;
+    DROP TABLE tag;
+    DROP TABLE checklist_item;
+    DROP TABLE reminder;
+
+    CREATE TABLE list_folder (
+        id TEXT PRIMARY KEY,
+        name TEXT CHECK (name IS NULL OR length(name) > 0),
+        sort_order REAL,
+        deleted_at INTEGER
+    ) STRICT;
+
+    CREATE TABLE task_list (
+        id TEXT PRIMARY KEY,
+        name TEXT CHECK (name IS NULL OR length(name) > 0),
+        folder_id TEXT,
+        sort_order REAL,
+        deleted_at INTEGER
+    ) STRICT;
+
+    CREATE TABLE tag (
+        id TEXT PRIMARY KEY,
+        name TEXT CHECK (name IS NULL OR length(name) > 0),
+        deleted_at INTEGER
+    ) STRICT;
+
+    -- 두 기기가 같은 태그를 붙여도 한 줄로 합쳐지도록 id는 `할 일 id:태그 id`다. 떼면 removed_at을 남긴다.
+    CREATE TABLE task_tag (
+        id TEXT PRIMARY KEY,
+        task_id TEXT,
+        tag_id TEXT,
+        removed_at INTEGER
+    ) STRICT;
+    CREATE INDEX task_tag_task ON task_tag (task_id);
+
+    CREATE TABLE checklist_item (
+        id TEXT PRIMARY KEY,
+        task_id TEXT,
+        title TEXT CHECK (title IS NULL OR length(title) > 0),
+        done INTEGER CHECK (done IS NULL OR done IN (0, 1)),
+        sort_order REAL,
+        deleted_at INTEGER
+    ) STRICT;
+    CREATE INDEX checklist_item_task ON checklist_item (task_id);
+
+    CREATE TABLE reminder (
+        id TEXT PRIMARY KEY,
+        owner_type TEXT CHECK (owner_type IS NULL OR owner_type IN ('task', 'routine')),
+        owner_id TEXT,
+        rule TEXT,
+        deleted_at INTEGER
+    ) STRICT;
+    CREATE INDEX reminder_owner ON reminder (owner_id);
+
+    -- 휴지통에서 영구 삭제한 일. 변경 기록은 추가만 하므로 행은 남기고 휴지통에서만 뺀다.
+    ALTER TABLE task ADD COLUMN purged_at INTEGER;
+    CREATE INDEX task_list_id ON task (list_id);
+    CREATE INDEX task_parent_id ON task (parent_id);
+    -- 끝낸 날 기준 반복을 끝낼 때 옮기기 전의 마감일. 완료를 되돌리면 이 날로 돌아간다.
+    ALTER TABLE task_completion ADD COLUMN prior_due_day TEXT CHECK (prior_due_day IS NULL OR prior_due_day GLOB \(dayPattern));
     """
 
     private static let dayPattern = "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"

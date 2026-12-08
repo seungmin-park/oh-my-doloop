@@ -14,6 +14,7 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
+                    OverdueSection(model: model, onOpen: onOpen, onEdit: onEdit, isCompact: isCompact)
                     DayFlow(model: model, onOpen: onOpen, onEdit: onEdit)
                         .padding(.top, Theme.Space.s3)
                     later

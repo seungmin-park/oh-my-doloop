@@ -62,6 +62,7 @@ targets:
     sources:
       - App/Tests
       - App/Shared/TodayModel.swift
+      - App/Shared/TodayModel+Tasks.swift
       - App/Shared/ItemForms.swift
       - App/Shared/Describe.swift
       - App/Shared/DeviceIdentity.swift

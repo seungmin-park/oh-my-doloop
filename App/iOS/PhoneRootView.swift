@@ -1,44 +1,85 @@
 import DoloopCore
 import SwiftUI
 
-/// iPhone 오늘 화면. 행을 누르면 아래에서 편집 시트가 올라온다.
+/// iPhone 오늘 화면. 왼쪽 위 버튼으로 목록 화면에 들어간다.
+/// 할 일을 누르면 상세 시트가, 습관을 누르면 편집 시트가 올라온다.
 struct PhoneRootView: View {
     @Bindable var model: TodayModel
     let sync: SyncController
     @State private var editing: ItemID?
+    @State private var detail: String?
     @State private var showingSync = false
+    @State private var path: [Place] = []
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        TodayView(model: model, onOpen: { editing = $0 }, onEdit: { editing = $0 }, isCompact: true)
-            .overlay(alignment: .top) { toast }
-            .sheet(item: $editing) { id in
-                if let value = model.formValue(for: id) {
-                    ItemFormView(value: value, onSave: { model.save(id, $0); editing = nil }, onCancel: { editing = nil })
-                        .presentationDetents([.medium, .large])
-                        .presentationDragIndicator(.visible)
+        NavigationStack(path: $path) {
+            TodayView(model: model, onOpen: open, onEdit: open, isCompact: true)
+                .toolbar(.hidden, for: .navigationBar)
+                .overlay(alignment: .topLeading) {
+                    Button {
+                        path = [.inbox]
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                            .font(.system(size: Theme.Icon.sidebar))
+                            .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .accessibilityLabel("목록 보기")
                 }
-            }
-            .onAppear { model.undoManager = undoManager }
-            .onChange(of: undoManager) { _, manager in model.undoManager = manager }
-            .modifier(ErrorAlert(model: model))
-            .overlay(alignment: .topTrailing) {
-                Button { showingSync = true } label: {
-                    SyncStatusLabel(sync: sync)
-                        .frame(minHeight: Theme.Size.touch)
-                        .contentShape(Rectangle())
+                .overlay(alignment: .topTrailing) {
+                    Button { showingSync = true } label: {
+                        SyncStatusLabel(sync: sync)
+                            .frame(minHeight: Theme.Size.touch)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, Theme.Space.s4)
                 }
-                .buttonStyle(.plain)
-                .padding(.trailing, Theme.Space.s4)
+                .navigationDestination(for: Place.self) { place in
+                    PhonePlaces(model: model, start: place, onOpen: { detail = $0 })
+                }
+                .onChange(of: path) { _, now in
+                    if now.isEmpty { model.show(place: .today) }
+                }
+        }
+        .overlay(alignment: .top) { toast }
+        .sheet(item: $editing) { id in
+            if let value = model.formValue(for: id) {
+                ItemFormView(value: value, onSave: { model.save(id, $0); editing = nil }, onCancel: { editing = nil })
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $showingSync) {
-                SyncSettingsView(sync: sync) { showingSync = false }
-                    .presentationDetents([.medium])
-            }
-            .modifier(Ticker(model: model, sync: sync))
-            .font(Theme.font(.body))
-            .foregroundStyle(Theme.Colors.textPrimary)
-            .tint(Theme.Colors.accent)
+        }
+        .sheet(item: Binding(get: { detail.map(TaskSheetID.init) }, set: { detail = $0?.id })) { sheet in
+            TaskDetailView(model: model, taskID: sheet.id, onClose: { detail = nil })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .overlay(alignment: .top) { toast }
+        }
+        .onAppear { model.undoManager = undoManager }
+        .onChange(of: undoManager) { _, manager in model.undoManager = manager }
+        .modifier(ErrorAlert(model: model))
+        .sheet(isPresented: $showingSync) {
+            SyncSettingsView(sync: sync) { showingSync = false }
+                .presentationDetents([.medium])
+        }
+        .modifier(Ticker(model: model, sync: sync))
+        .font(Theme.font(.body))
+        .foregroundStyle(Theme.Colors.textPrimary)
+        .tint(Theme.Colors.accent)
+    }
+
+    private func open(_ id: ItemID) {
+        switch id {
+        case .task(let taskID):
+            model.selection = id
+            detail = taskID
+        case .routine:
+            editing = id
+        }
     }
 
     /// 아래 입력창과 키보드를 가리지 않도록 위쪽에 띄운다.
@@ -49,6 +90,83 @@ struct PhoneRootView: View {
                 .padding(.top, Theme.Space.s3)
                 .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+}
+
+private struct TaskSheetID: Identifiable {
+    let id: String
+}
+
+/// iPhone 목록 화면: 위쪽 가로 칩으로 수집함·목록·태그·완료·휴지통을 고르고 아래에 그곳의 일을 보여 준다.
+struct PhonePlaces: View {
+    @Bindable var model: TodayModel
+    let start: Place
+    let onOpen: (String) -> Void
+    @State private var naming = false
+    @State private var name = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.Space.s2) {
+                    chip(.inbox, "수집함", count: model.listCounts[""])
+                    ForEach(model.folders) { folder in
+                        Menu {
+                            ForEach(model.lists.filter { $0.folderID == folder.id }) { list in
+                                Button(list.name) { model.show(place: .list(list.id)) }
+                            }
+                        } label: {
+                            Chip(title: folder.name + " ▾", isOn: isInFolder(folder.id)) {}
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    ForEach(model.lists.filter { $0.folderID == nil }) { list in
+                        chip(.list(list.id), list.name, count: model.listCounts[list.id])
+                            .contextMenu {
+                                Button("목록 지우기", role: .destructive) { model.deleteList(list.id) }
+                            }
+                    }
+                    ForEach(model.tags) { tag in
+                        chip(.tag(tag.id), "#" + tag.name, count: nil)
+                    }
+                    chip(.completed, "완료", count: nil)
+                    chip(.trash, "휴지통", count: nil)
+                    Button { name = ""; naming = true } label: {
+                        Image(systemName: "plus")
+                            .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.Colors.accent)
+                    .accessibilityLabel("새 목록")
+                }
+                .padding(.horizontal, Theme.Space.s4)
+            }
+            .padding(.vertical, Theme.Space.s2)
+            TaskListView(model: model, onOpen: onOpen, isCompact: true)
+        }
+        .background(Theme.Colors.bgPane)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if model.place == .today { model.show(place: start) } }
+        .alert("새 목록", isPresented: $naming) {
+            TextField("이름", text: $name)
+            Button("취소", role: .cancel) {}
+            Button("만들기") {
+                let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { model.createList(text) }
+            }
+        }
+    }
+
+    private func chip(_ place: Place, _ title: String, count: Int?) -> some View {
+        Chip(title: count.map { $0 > 0 ? "\(title) \($0)" : title } ?? title, isOn: model.place == place) {
+            model.show(place: place)
+        }
+    }
+
+    private func isInFolder(_ folderID: String) -> Bool {
+        guard case .list(let id) = model.place else { return false }
+        return model.lists.first { $0.id == id }?.folderID == folderID
     }
 }
 
