@@ -85,6 +85,20 @@ extension DoloopStore {
         }
     }
 
+    /// 이 모드에만 나오는 습관의 최신 버전. 모드를 지우면 이 습관들은 나올 날이 없어지므로 지우기 전에 알린다.
+    public func routinesOnly(inMode id: String) throws -> [RoutineVersion] {
+        let today = today()
+        return try dbQueue.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT id FROM routine
+                WHERE \(Self.routineComplete) AND deleted_at IS NULL AND (finish_day IS NULL OR finish_day >= ?)
+                """, arguments: [today.description])
+                .compactMap { row in try Self.resolvedVersions(db, routineID: row["id"]).last }
+                .filter { $0.modeIDs == [id] }
+                .sorted { $0.title < $1.title }
+        }
+    }
+
     /// 그날 적용되는 모드. 기본 모드면 `nil`.
     public func mode(on day: LogicalDay) throws -> Mode? {
         try dbQueue.read { db in

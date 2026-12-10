@@ -131,6 +131,11 @@ extension TodayModel {
         }
     }
 
+    /// 이 모드에만 나오는 습관의 이름. 모드를 지우기 전에 알린다.
+    func habitsOnly(inMode id: String) -> [String] {
+        ((try? store.routinesOnly(inMode: id)) ?? []).map(\.title)
+    }
+
     func deleteMode(_ id: String) {
         guard let mode = modes.first(where: { $0.id == id }) else { return }
         perform {

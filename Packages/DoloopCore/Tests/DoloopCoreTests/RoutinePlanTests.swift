@@ -318,6 +318,18 @@ struct ModeTests {
         #expect(try store.versions(ofRoutine: routine.id).last?.modeIDs == [travel.id, Mode.defaultID])
     }
 
+    @Test("그 모드에만 나오는 습관을 찾는다")
+    func onlyInMode() throws {
+        let store = try makeStore()
+        let travel = try store.createMode(name: "여행")
+        let only = try store.createRoutine(RoutineDraft(title: "여행 일기", repeatRule: try daily(), modeIDs: [travel.id]))
+        _ = try store.createRoutine(RoutineDraft(title: "물", repeatRule: try daily(), modeIDs: [travel.id, Mode.defaultID]))
+        _ = try store.createRoutine(RoutineDraft(title: "요가", repeatRule: try daily()))
+        let gone = try store.createRoutine(RoutineDraft(title: "지운 습관", repeatRule: try daily(), modeIDs: [travel.id]))
+        try store.deleteRoutine(id: gone.id)
+        #expect(try store.routinesOnly(inMode: travel.id).map(\.routineID) == [only.id])
+    }
+
     @Test("모드 예약이 다른 기기로 합쳐진다")
     func sync() throws {
         let mac = try makeStore(device: "mac")

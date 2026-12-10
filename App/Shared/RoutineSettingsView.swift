@@ -13,6 +13,7 @@ struct RoutineSettingsView: View {
     @State private var reserveMode: String?
     @State private var reserveStart = Date()
     @State private var reserveEnd = Date()
+    @State private var deletingMode: Mode?
 
     private enum Renaming: Identifiable {
         case mode(String)
@@ -54,6 +55,17 @@ struct RoutineSettingsView: View {
         .background(Theme.Colors.bgRaised)
         .font(Theme.font(.body))
         .foregroundStyle(Theme.Colors.textPrimary)
+        .confirmationDialog(
+            deletingMode.map { "\($0.name) 모드를 지울까요?" } ?? "",
+            isPresented: Binding(get: { deletingMode != nil }, set: { if !$0 { deletingMode = nil } }),
+            titleVisibility: .visible,
+            presenting: deletingMode
+        ) { mode in
+            Button("지우기", role: .destructive) { model.deleteMode(mode.id) }
+            Button("취소", role: .cancel) {}
+        } message: { mode in
+            Text(deleteMessage(mode))
+        }
         .alert("이름 바꾸기", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("이름", text: $renameText)
             Button("취소", role: .cancel) { renaming = nil }
@@ -71,7 +83,7 @@ struct RoutineSettingsView: View {
                     renameText = mode.name
                     renaming = .mode(mode.id)
                 } onDelete: {
-                    model.deleteMode(mode.id)
+                    deletingMode = mode
                 }
             }
             addRow("새 모드 이름", text: $newMode) { model.createMode($0) }
@@ -205,6 +217,15 @@ struct RoutineSettingsView: View {
                 }
         }
         .frame(minHeight: Theme.Size.rowList)
+    }
+
+    /// 이 모드에만 나오는 습관은 지운 뒤 나올 날이 없어진다. 지우기 전에 그 습관을 알린다.
+    private func deleteMessage(_ mode: Mode) -> String {
+        let habits = model.habitsOnly(inMode: mode.id)
+        let base = "오늘부터 이 모드를 예약한 날은 기본 모드가 됩니다. 지우면 되돌릴 수 없습니다."
+        guard !habits.isEmpty else { return base }
+        let names = habits.prefix(3).joined(separator: ", ") + (habits.count > 3 ? " 외" : "")
+        return "이 모드에만 나오는 습관이 \(habits.count)개 있습니다(\(names)). 지우면 이 습관들은 더 나오지 않습니다. 계속 쓰려면 먼저 습관 편집에서 모드를 바꾸세요.\n\n" + base
     }
 
     private func rename() {
