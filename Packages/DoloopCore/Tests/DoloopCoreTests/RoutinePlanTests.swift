@@ -281,6 +281,43 @@ struct ModeTests {
         #expect(try store.routineHistory(id: routine.id) == before)
     }
 
+    @Test("주 n회는 모드 때문에 나오지 않은 날만큼 덜 요구한다")
+    func weeklyRespectsModes() throws {
+        let clock = TestClock("2026-11-09 10:00")
+        let store = try makeStore(clock: clock)
+        let travel = try store.createMode(name: "여행")
+        let routine = try store.createRoutine(RoutineDraft(title: "운동", repeatRule: try RepeatRule(.timesPerWeek(2)), modeIDs: [Mode.defaultID]))
+        // 11월 9~15일은 내내 여행, 16~21일은 여행이고 22일 하루만 기본 모드다.
+        try store.setMode(travel.id, on: (0..<13).map { day("2026-11-09").adding(days: $0) })
+        clock.set("2026-11-22 10:00")
+        try store.setRoutineStatus(id: routine.id, to: .done)
+        clock.set("2026-11-23 17:40")
+        let history = try store.routineHistory(id: routine.id)
+        #expect(history.marks[day("2026-11-15")] == nil)
+        #expect(history.marks[day("2026-11-22")] == .done)
+        #expect(history.streak.count == 1)
+    }
+
+    @Test("기록을 시작한 날은 모드를 바꿔도 이어서 채운다")
+    func recordedDayIgnoresModeChange() throws {
+        let store = try makeStore()
+        let travel = try store.createMode(name: "여행")
+        let routine = try store.createRoutine(RoutineDraft(title: "물", repeatRule: try daily(), maxCountPerDay: 2, modeIDs: [Mode.defaultID]))
+        try store.addRoutineCount(id: routine.id)
+        try store.setMode(travel.id, on: [day("2026-11-23")])
+        #expect(try store.addRoutineCount(id: routine.id)?.status == .done)
+    }
+
+    @Test("지운 모드를 담은 습관도 다른 필드를 고칠 수 있다")
+    func deletedModeStillSaves() throws {
+        let store = try makeStore()
+        let travel = try store.createMode(name: "여행")
+        let routine = try store.createRoutine(RoutineDraft(title: "일기", repeatRule: try daily(), modeIDs: [travel.id]))
+        try store.deleteMode(id: travel.id)
+        try store.updateRoutine(id: routine.id, RoutinePatch(modeIDs: [travel.id, Mode.defaultID]))
+        #expect(try store.versions(ofRoutine: routine.id).last?.modeIDs == [travel.id, Mode.defaultID])
+    }
+
     @Test("모드 예약이 다른 기기로 합쳐진다")
     func sync() throws {
         let mac = try makeStore(device: "mac")

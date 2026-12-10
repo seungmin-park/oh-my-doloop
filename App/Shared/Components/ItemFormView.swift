@@ -178,6 +178,10 @@ struct ModePicker: View {
             Chip(title: "모든 모드", isOn: modeIDs.isEmpty) { modeIDs = [] }
             chip(Mode.defaultID, "기본")
             ForEach(modes) { mode in chip(mode.id, mode.name) }
+            // 지운 모드도 고른 채로 보여서 뺄 수 있게 한다.
+            ForEach(modeIDs.filter { id in id != Mode.defaultID && !modes.contains { $0.id == id } }.sorted(), id: \.self) { id in
+                chip(id, "지운 모드")
+            }
         }
     }
 

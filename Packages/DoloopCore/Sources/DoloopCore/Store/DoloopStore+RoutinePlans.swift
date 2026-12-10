@@ -139,10 +139,13 @@ extension DoloopStore {
     }
 
     /// 습관이 가리키는 묶음과 모드가 있는지 본다.
+    /// 모드는 지운 것도 받는다. 폼이 이미 담고 있던 지운 모드 때문에 다른 수정까지 저장하지 못하면 안 된다.
     static func requireRoutineRefs(_ db: Database, groupID: String?, modeIDs: Set<String>) throws {
         if let groupID { try requireActive(db, table: "routine_group", id: groupID) }
         for id in modeIDs where id != Mode.defaultID {
-            try requireActive(db, table: "mode", id: id)
+            guard try Int.fetchOne(db, sql: "SELECT 1 FROM mode WHERE id = ?", arguments: [id]) != nil else {
+                throw DoloopError.notFound
+            }
         }
     }
 
@@ -229,7 +232,7 @@ extension DoloopStore {
     /// - 쉼과 건너뜀, 예정이 없는 날은 끊지도 늘리지도 않는다.
     /// - 예정된 날을 비운 채 지나가면 방패를 하나 써서 막고, 방패가 없으면 끊긴다. 오늘은 아직 지나가지 않았다.
     /// - 주 n회는 한 주(월~일)가 다 지났는데 달성·쉼·건너뜀이 n번에 못 미치면 일요일에 한 번 빠진 것으로 본다.
-    ///   습관을 주 중간에 시작한 첫 주는 보지 않는다.
+    ///   모드 때문에 나오지 않은 날이 있으면 나온 날 수까지만 요구한다. 습관을 주 중간에 시작한 첫 주는 보지 않는다.
     public func routineHistory(id: String) throws -> RoutineHistory {
         let today = today()
         return try dbQueue.read { db in
@@ -320,11 +323,15 @@ extension DoloopStore {
             // 주 n회: 다 지난 주의 일요일에 그 주를 본다.
             if day.weekday == .sunday, day < today, day.weekStart >= routine.startDay,
                let version, case .timesPerWeek(let needed) = version.repeatRule.cadence {
-                let kept = (0..<7).filter { offset in
-                    guard let status = records[day.weekStart.adding(days: offset)]?.status else { return false }
+                let week = (0..<7).map { day.weekStart.adding(days: $0) }
+                let kept = week.filter { other in
+                    guard let status = records[other]?.status else { return false }
                     return status != .empty
                 }.count
-                if kept < needed { miss(day) }
+                let available = week.filter { other in
+                    records[other] != nil || (versions.last { $0.validAfter < other }?.appears(inMode: modes[other]) ?? false)
+                }.count
+                if kept < min(needed, available) { miss(day) }
             }
             day = day.adding(days: 1)
         }

@@ -253,7 +253,7 @@ extension DoloopStore {
             let (existing, version) = try recordContext(db, id: id, day: target, creating: status != .empty || (count ?? 0) > 0)
             guard let version else { return nil }
             // 쉼을 달성으로 바꾸는 경로도 주 n회 목표를 넘지 못한다.
-            if status == .done, existing?.status != .done, try !Self.isDue(db, version: version, day: target) {
+            if status == .done, existing?.status != .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
                 throw DoloopError.notScheduled
             }
             let kept = status == .done ? version.maxCountPerDay : status == .empty ? min(max(count ?? 0, 0), version.maxCountPerDay - 1) : 0
@@ -272,7 +272,7 @@ extension DoloopStore {
             if let existing, existing.status == .done { return existing }
             let count = (existing?.status == .empty ? existing?.count ?? 0 : 0) + 1
             let status: RoutineStatus = count >= version.maxCountPerDay ? .done : .empty
-            if status == .done, try !Self.isDue(db, version: version, day: target) {
+            if status == .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
                 throw DoloopError.notScheduled
             }
             return try writeRecord(db, log, id: id, day: target, status: status, count: status == .done ? version.maxCountPerDay : count, version: version, memo: existing?.memo)
@@ -479,8 +479,9 @@ extension DoloopStore {
     }
 
     /// 그날 할 차례인가: 그날의 모드에 나오고 반복 규칙에 맞는 날.
-    static func isDue(_ db: Database, version: RoutineVersion, day: LogicalDay) throws -> Bool {
-        guard version.appears(inMode: try modeID(db, on: day)) else { return false }
+    /// 이미 기록이 있는 날은 나중에 모드를 바꿔도 이어서 기록하도록 `checkMode`를 끈다.
+    static func isDue(_ db: Database, version: RoutineVersion, day: LogicalDay, checkMode: Bool = true) throws -> Bool {
+        if checkMode, !version.appears(inMode: try modeID(db, on: day)) { return false }
         let others = try Int.fetchOne(db, sql: """
             SELECT COUNT(*) FROM routine_record
             WHERE routine_id = ? AND outcome LIKE 'done:%' AND day >= ? AND day <= ? AND day <> ?
