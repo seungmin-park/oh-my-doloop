@@ -310,3 +310,67 @@ struct TaskPlacesTests {
         #expect(model.detail(of: id)?.subtasks.first?.isDone == true)
     }
 }
+
+@MainActor
+@Suite("루틴 갖추기")
+struct RoutinePlanModelTests {
+    @Test("하루 여러 번 하는 습관은 누를 때마다 세고, 실행 취소하면 앞 횟수로 돌아간다")
+    func counts() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let routine = try model.store.createRoutine(RoutineDraft(title: "물 한 잔", repeatRule: try RepeatRule(.everyDays(1)), maxCountPerDay: 2))
+        model.reload()
+        model.toggle(.routine(routine.id))
+        #expect(model.items.first?.habit?.count == 1)
+        #expect(model.routines[routine.id]?.status == .empty)
+        model.toggle(.routine(routine.id))
+        #expect(model.routines[routine.id]?.status == .done)
+        model.undo()
+        #expect(model.routines[routine.id]?.status == .empty)
+        #expect(model.routines[routine.id]?.record?.count == 1)
+    }
+
+    @Test("행에 연속 기록을, 주간 띠에 신호등을 보여 준다")
+    func streakAndLights() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let routine = try model.store.createRoutine(RoutineDraft(title: "일기", repeatRule: try RepeatRule(.everyDays(1))), startDay: day("2026-11-21"))
+        try model.store.setRoutineStatus(id: routine.id, on: day("2026-11-21"), to: .done)
+        try model.store.setRoutineStatus(id: routine.id, on: day("2026-11-22"), to: .done)
+        model.reload()
+        #expect(model.items.first?.habit?.streak == 2)
+        #expect(model.weekLights[day("2026-11-22")] == .green)
+        #expect(model.weekLights[day("2026-11-20")] == .empty)
+        #expect(model.monthLights(day("2026-11-05"))[day("2026-11-21")] == .green)
+    }
+
+    @Test("오늘의 모드를 바꾸면 그 모드의 습관만 나온다")
+    func todayMode() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let travel = try model.store.createMode(name: "여행")
+        _ = try model.store.createRoutine(RoutineDraft(title: "요가", repeatRule: try RepeatRule(.everyDays(1)), modeIDs: [Mode.defaultID]))
+        _ = try model.store.createRoutine(RoutineDraft(title: "여행 일기", repeatRule: try RepeatRule(.everyDays(1)), modeIDs: [travel.id]))
+        model.reload()
+        #expect(model.items.map(\.title) == ["요가"])
+        model.setTodayMode(travel.id)
+        #expect(model.currentMode?.name == "여행")
+        #expect(model.items.map(\.title) == ["여행 일기"])
+        model.undo()
+        #expect(model.currentMode == nil)
+    }
+
+    @Test("습관 폼에서 묶음과 모드를 고르면 내일부터 적용된다")
+    func formGroupAndModes() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let group = try model.store.createRoutineGroup(title: "아침")
+        let travel = try model.store.createMode(name: "여행")
+        let routine = try model.store.createRoutine(RoutineDraft(title: "요가", repeatRule: try RepeatRule(.everyDays(1))))
+        model.reload()
+        var form = RoutineForm(try #require(model.latestVersion(ofRoutine: routine.id)))
+        form.groupID = group.id
+        form.modeIDs = [travel.id]
+        model.save(routine: routine.id, form)
+        let latest = try #require(model.latestVersion(ofRoutine: routine.id))
+        #expect(latest.groupID == group.id)
+        #expect(latest.modeIDs == [travel.id])
+        #expect(model.items.count == 1)
+    }
+}

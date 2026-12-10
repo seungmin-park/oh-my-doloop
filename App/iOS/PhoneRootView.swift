@@ -3,12 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// iPhone 오늘 화면. 왼쪽 위 버튼으로 목록 화면에 들어간다.
-/// 할 일을 누르면 상세 시트가, 습관을 누르면 편집 시트가 올라온다.
+/// 할 일을 누르면 할 일 상세 시트가, 습관을 누르면 연속 기록과 월 달력이 있는 습관 상세 시트가 올라온다.
 struct PhoneRootView: View {
     @Bindable var model: TodayModel
     let sync: SyncController
     @State private var editing: ItemID?
     @State private var detail: String?
+    @State private var routineDetail: String?
     @State private var showingSync = false
     @State private var path: [Place] = []
     @Environment(\.undoManager) private var undoManager
@@ -49,13 +50,19 @@ struct PhoneRootView: View {
         .overlay(alignment: .top) { toast }
         .sheet(item: $editing) { id in
             if let value = model.formValue(for: id) {
-                ItemFormView(value: value, onSave: { model.save(id, $0); editing = nil }, onCancel: { editing = nil })
+                ItemFormView(value: value, groups: model.routineGroups, modes: model.modes, onSave: { model.save(id, $0); editing = nil }, onCancel: { editing = nil })
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
         }
         .sheet(item: Binding(get: { detail.map(TaskSheetID.init) }, set: { detail = $0?.id })) { sheet in
             TaskDetailView(model: model, taskID: sheet.id, onClose: { detail = nil })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .overlay(alignment: .top) { toast }
+        }
+        .sheet(item: Binding(get: { routineDetail.map(TaskSheetID.init) }, set: { routineDetail = $0?.id })) { sheet in
+            PhoneRoutineSheet(model: model, routineID: sheet.id) { routineDetail = nil }
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .overlay(alignment: .top) { toast }
@@ -78,8 +85,9 @@ struct PhoneRootView: View {
         case .task(let taskID):
             model.selection = id
             detail = taskID
-        case .routine:
-            editing = id
+        case .routine(let routineID):
+            model.selection = id
+            routineDetail = routineID
         }
     }
 
@@ -96,6 +104,27 @@ struct PhoneRootView: View {
 
 private struct TaskSheetID: Identifiable {
     let id: String
+}
+
+/// 습관 상세 시트. "습관 고치기"는 이 시트 위에 편집 시트를 띄운다.
+private struct PhoneRoutineSheet: View {
+    @Bindable var model: TodayModel
+    let routineID: String
+    let onClose: () -> Void
+    @State private var editing = false
+
+    var body: some View {
+        RoutineDetailView(model: model, routineID: routineID, onEdit: { editing = true }, onClose: onClose)
+            .sheet(isPresented: $editing) {
+                if let value = model.formValue(for: .routine(routineID)) {
+                    ItemFormView(value: value, groups: model.routineGroups, modes: model.modes, onSave: {
+                        model.save(.routine(routineID), $0)
+                        editing = false
+                    }, onCancel: { editing = false })
+                    .presentationDetents([.large])
+                }
+            }
+    }
 }
 
 /// iPhone 목록 화면: 위쪽 가로 칩으로 수집함·목록·태그·완료·휴지통을 고르고 아래에 그곳의 일을 보여 준다.

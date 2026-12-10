@@ -23,6 +23,13 @@ public struct RoutineVersion: Hashable, Identifiable, Sendable {
     public var maxCountPerDay: Int
     public var miniTitle: String?
     public var maxTitle: String?
+    /// 이 습관이 나오는 모드. 비어 있으면 모든 모드에 나온다. 기본 모드는 `Mode.defaultID`다.
+    public var modeIDs: Set<String>
+
+    /// 그날의 모드(`nil`이면 기본 모드)에 나오는가.
+    public func appears(inMode modeID: String?) -> Bool {
+        modeIDs.isEmpty || modeIDs.contains(modeID ?? Mode.defaultID)
+    }
 }
 
 public enum RoutineStatus: String, CaseIterable, Codable, Hashable, Sendable {
@@ -42,19 +49,24 @@ public struct RoutineRecord: Hashable, Identifiable, Sendable {
     public var versionID: String { version.id }
 }
 
+/// 루틴 묶음. 습관은 버전의 `groupID`로 묶음에 든다.
 public struct RoutineGroup: Hashable, Identifiable, Sendable {
     public let id: String
     public var title: String
-    public var cue: String?
-    public var color: String?
     public var sortOrder: Double
 }
 
+/// 모드. 날짜마다 하나의 모드가 적용되고, 습관은 자기가 나오는 모드를 고른다.
 public struct Mode: Hashable, Identifiable, Sendable {
+    /// 모드를 정하지 않은 날의 모드. 습관의 `modeIDs`에서 기본 모드를 가리킨다.
+    public static let defaultID = "default"
+
     public let id: String
     public var name: String
+    public var sortOrder: Double
 }
 
+/// 날짜에 예약한 모드.
 public struct ModeSchedule: Hashable, Sendable {
     public let day: LogicalDay
     public var modeID: String

@@ -340,7 +340,7 @@ extension DoloopStore {
 
     // MARK: 공통
 
-    private static func requireActive(_ db: Database, table: String, id: String) throws {
+    static func requireActive(_ db: Database, table: String, id: String) throws {
         guard let row = try Row.fetchOne(db, sql: "SELECT deleted_at FROM \(table) WHERE id = ?", arguments: [id]) else {
             throw DoloopError.notFound
         }
@@ -348,7 +348,7 @@ extension DoloopStore {
         guard deletedAt == nil else { throw DoloopError.deleted }
     }
 
-    private static func nextOrder(_ db: Database, table: String) throws -> Double {
+    static func nextOrder(_ db: Database, table: String) throws -> Double {
         (try Double.fetchOne(db, sql: "SELECT MAX(sort_order) FROM \(table) WHERE deleted_at IS NULL") ?? 0) + 1
     }
 }

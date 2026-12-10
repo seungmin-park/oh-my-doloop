@@ -16,6 +16,15 @@ struct TodayItem: Identifiable, Hashable {
     let context: String
     let schedule: Schedule
     let createdAt: Date
+    /// 습관만: 하루 횟수와 연속 기록.
+    var habit: Habit?
+
+    struct Habit: Hashable {
+        var count: Int
+        var maxCount: Int
+        /// 지금 이어지는 연속 달성 수.
+        var streak: Int
+    }
 
     var isComplete: Bool {
         switch kind {
@@ -113,6 +122,17 @@ final class TodayModel {
     private(set) var overdueIDs: [String] = []
     /// 목록 화면을 무게로 묶어 보는가.
     var groupByWeight = false
+    // 루틴
+    /// 주간 띠의 신호등. 오늘 앞뒤 사흘.
+    var weekLights: [LogicalDay: TrafficLight] = [:]
+    /// 보고 있는 날의 모드. 기본 모드면 `nil`.
+    var currentMode: Mode?
+    var modes: [Mode] = []
+    var routineGroups: [RoutineGroup] = []
+    /// 보고 있는 날의 습관마다 지난 기록과 연속 기록.
+    var histories: [String: RoutineHistory] = [:]
+    var greenThreshold = DoloopStore.defaultGreenThreshold
+
     /// 다시 읽을 때마다 늘어난다. 저장소에서 바로 읽는 상세 칸이 이 값을 보고 다시 그린다.
     private(set) var revision = 0
 
@@ -150,6 +170,7 @@ final class TodayModel {
             }
             overdueIDs = overdue.map(\.id)
             routines = Dictionary(uniqueKeysWithValues: occurrences.map { ($0.routine.id, $0) })
+            try loadRoutinePlans(occurrences)
             try loadPlaces()
             var known = Dictionary(taskRows.map { ($0.0.id, $0.0) }, uniquingKeysWith: { first, _ in first })
             for task in placeTasks + trashTasks + completedTasks.map(\.task) where known[task.id] == nil {
@@ -165,9 +186,14 @@ final class TodayModel {
                     id: .routine(occurrence.routine.id),
                     kind: .routine(occurrence.status),
                     title: occurrence.version.title,
-                    context: occurrence.version.cue,
+                    context: Self.habitContext(occurrence.version),
                     schedule: occurrence.version.schedule,
-                    createdAt: occurrence.routine.createdAt
+                    createdAt: occurrence.routine.createdAt,
+                    habit: TodayItem.Habit(
+                        count: occurrence.record?.count ?? 0,
+                        maxCount: occurrence.version.maxCountPerDay,
+                        streak: histories[occurrence.routine.id]?.streak.count ?? 0
+                    )
                 )
             }
             let taskItems = taskRows.map { task, isDone in
@@ -246,12 +272,17 @@ final class TodayModel {
     // MARK: 쓰기
 
     /// 습관은 빈칸과 달성 사이를, 할 일은 완료와 남음 사이를 오간다.
+    /// 하루 여러 번 하는 습관은 빈칸일 때 누를 때마다 한 번씩 센다.
     func toggle(_ id: ItemID) {
         tick()
         switch id {
         case .routine(let routineID):
-            let current = routines[routineID]?.status ?? .empty
-            setStatus(routineID, to: current == .empty ? .done : .empty)
+            guard let occurrence = routines[routineID] else { return }
+            if occurrence.status == .empty, occurrence.version.maxCountPerDay > 1 {
+                addCount(routineID)
+            } else {
+                setStatus(routineID, to: occurrence.status == .empty ? .done : .empty)
+            }
         case .task(let taskID):
             guard let item = items.first(where: { $0.id == id }), case .task(let isDone, _, _) = item.kind else { return }
             let day = day
@@ -269,13 +300,14 @@ final class TodayModel {
         tick()
         guard let occurrence = routines[routineID], occurrence.status != status else { return }
         let before = occurrence.status
+        let beforeCount = occurrence.record?.count ?? 0
         let day = day
         selection = .routine(routineID)
         perform {
             try store.setRoutineStatus(id: routineID, on: day, to: status)
         } toast: {
             Toast(message: "\(occurrence.version.title): \(Self.statusDone(status))") { [store] in
-                try store.setRoutineStatus(id: routineID, on: day, to: before)
+                try store.setRoutineStatus(id: routineID, on: day, to: before, count: beforeCount)
             }
         }
     }
@@ -425,6 +457,7 @@ final class TodayModel {
         case .deleted, .notFound: "이미 지운 항목입니다"
         case .repeatNeverOccurs: "이 반복은 오는 날이 없습니다"
         case .unsupportedRepeat: "습관에는 쓸 수 없는 반복입니다"
+        case .pastDay: "지난 날의 모드는 바꿀 수 없습니다"
         default: "저장하지 못했습니다: \(error.localizedDescription)"
         }
     }

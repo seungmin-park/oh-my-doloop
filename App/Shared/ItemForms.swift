@@ -65,6 +65,9 @@ struct RoutineForm: Equatable {
     var maxCountPerDay: Int
     var repeatKind: Repeat
     var schedule: Schedule
+    var groupID: String?
+    /// 비어 있으면 모든 모드에 나온다.
+    var modeIDs: Set<String>
 
     init(_ version: RoutineVersion) {
         base = version
@@ -74,6 +77,8 @@ struct RoutineForm: Equatable {
         maxTitle = version.maxTitle ?? ""
         maxCountPerDay = version.maxCountPerDay
         schedule = version.schedule
+        groupID = version.groupID
+        modeIDs = version.modeIDs
         let rule = version.repeatRule
         switch rule.cadence {
         case .everyDays(1) where rule.excludedWeekdays.isEmpty:
@@ -109,6 +114,8 @@ struct RoutineForm: Equatable {
         if max != latest.maxTitle { patch.maxTitle = .some(max) }
         let rule = try repeatRule()
         if rule != latest.repeatRule { patch.repeatRule = rule }
+        if groupID != latest.groupID { patch.groupID = .some(groupID) }
+        if modeIDs != latest.modeIDs { patch.modeIDs = modeIDs }
         return patch
     }
 
