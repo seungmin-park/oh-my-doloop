@@ -162,8 +162,8 @@ extension DoloopStore {
         }
     }
 
-    /// 앞으로는 나오지 않게 하고, 어제까지의 기록은 지난 날짜 조회에 남긴다.
-    /// - Returns: 지우기 전의 습관. 실행 취소 때 `restoreRoutine(_:)`에 넘긴다.
+    /// 앞으로는 나오지 않게 하고, 어제까지의 기록은 지난 날짜 조회에 남긴다. 30일 동안 휴지통에서 되살릴 수 있다.
+    /// - Returns: 지우기 전의 습관.
     @discardableResult
     public func deleteRoutine(id: String) throws -> Routine {
         let yesterday = today().adding(days: -1)
@@ -171,26 +171,46 @@ extension DoloopStore {
             let routine = try activeRoutine(db, id: id)
             let finish = min(routine.finishDay ?? yesterday, yesterday)
             try log.apply(db, .routine, id: id, fields: [
+                "prior_finish_day": (routine.finishDay?.description ?? "").databaseValue,
                 "finish_day": finish.description.databaseValue,
                 "deleted_at": log.now.databaseValue,
+                "purged_at": .null,
             ])
             return routine
         }
     }
 
-    /// 지운 습관을 지우기 전의 끝나는 날과 함께 되살린다. 실행 취소에 쓴다.
-    public func restoreRoutine(_ previous: Routine) throws {
+    /// 지운 습관을 되살린다. 오늘부터 다시 나오고, 지우기 전의 끝나는 날도 돌아온다.
+    /// 휴지통에 있던 지난 날들은 쉬어 간 기간으로 남겨, 그날들이 빠진 날로 바뀌지 않게 한다.
+    public func restoreRoutine(id: String) throws {
+        let today = today()
         try write { db, log in
-            guard let row = try Row.fetchOne(db, sql: "SELECT deleted_at FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [previous.id]) else {
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [id]) else {
                 throw DoloopError.notFound
             }
             let deletedAt: Int64? = row["deleted_at"]
             guard deletedAt != nil else { return }
-            try log.apply(db, .routine, id: previous.id, fields: [
-                "finish_day": previous.finishDay?.description.databaseValue ?? .null,
+            let routine = try Self.decodeRoutine(row)
+            let priorText: String? = row["prior_finish_day"]
+            let prior = priorText.flatMap { LogicalDay($0) }
+            var paused = routine.paused
+            if let finish = routine.finishDay, prior.map({ $0 > finish }) ?? true {
+                let gapEnd = min(today.adding(days: -1), prior ?? today)
+                if finish.adding(days: 1) <= gapEnd { paused.append(finish.adding(days: 1)...gapEnd) }
+            }
+            var fields: [String: DatabaseValue] = [
+                "finish_day": prior.map(\.description).fieldValue,
                 "deleted_at": .null,
-            ])
+                "purged_at": .null,
+            ]
+            if paused != routine.paused { fields["paused"] = Routine.encodePaused(paused).databaseValue }
+            try log.apply(db, .routine, id: id, fields: fields)
         }
+    }
+
+    /// 실행 취소용. `restoreRoutine(id:)`와 같다.
+    public func restoreRoutine(_ previous: Routine) throws {
+        try restoreRoutine(id: previous.id)
     }
 
     public func routine(id: String) throws -> Routine? {
@@ -230,7 +250,7 @@ extension DoloopStore {
                 return RoutineOccurrence(routine: routine, version: record.version, day: day, record: record)
             }
             let deletedAt: Int64? = row["deleted_at"]
-            guard deletedAt == nil,
+            guard deletedAt == nil, !routine.isPaused(day),
                   let version = try effectiveVersion(db, routineID: routine.id, day: day),
                   try isDue(db, version: version, day: day)
             else { return nil }
@@ -288,6 +308,7 @@ extension DoloopStore {
         let existing = try Self.fetchRecord(db, routineID: id, day: day)
         if let existing { return (existing, existing.version) }
         guard creating else { return (nil, nil) }
+        guard !routine.isPaused(day) else { throw DoloopError.notScheduled }
         guard let effective = try Self.effectiveVersion(db, routineID: id, day: day),
               try Self.isDue(db, version: effective, day: day)
         else { throw DoloopError.notScheduled }
@@ -495,7 +516,8 @@ extension DoloopStore {
             startDay: try row.day("start_day"),
             finishDay: try row.optionalDay("finish_day"),
             archivedAt: row.optionalDate("archived_at"),
-            createdAt: row.date("created_at")
+            createdAt: row.date("created_at"),
+            paused: (row["paused"] as String?).flatMap(Routine.decodePaused) ?? []
         )
     }
 

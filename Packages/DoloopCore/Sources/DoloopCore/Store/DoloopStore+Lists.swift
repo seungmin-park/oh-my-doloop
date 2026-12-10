@@ -36,14 +36,11 @@ extension DoloopStore {
         }
     }
 
-    /// 폴더를 지우면 안의 목록은 폴더 밖으로 나온다. 목록과 할 일은 지우지 않는다.
+    /// 폴더를 지우면 안의 목록은 폴더 밖에 보인다. 목록은 폴더를 기억해서, 휴지통에서 폴더를 되살리면 다시 폴더 안으로 들어간다.
     public func deleteFolder(id: String) throws {
         try write { db, log in
             try Self.requireActive(db, table: "list_folder", id: id)
-            for list in try String.fetchAll(db, sql: "SELECT id FROM task_list WHERE folder_id = ? AND deleted_at IS NULL", arguments: [id]) {
-                try log.apply(db, .taskList, id: list, fields: ["folder_id": .null])
-            }
-            try log.apply(db, .listFolder, id: id, fields: ["deleted_at": log.now.databaseValue])
+            try log.apply(db, .listFolder, id: id, fields: ["deleted_at": log.now.databaseValue, "purged_at": .null])
         }
     }
 
@@ -111,14 +108,11 @@ extension DoloopStore {
         }
     }
 
-    /// 목록을 지우면 안의 할 일은 수집함으로 옮긴다. 할 일은 잃지 않는다.
+    /// 목록을 지우면 안의 할 일은 수집함에 보인다. 할 일은 목록을 기억해서, 휴지통에서 목록을 되살리면 다시 목록으로 돌아간다.
     public func deleteList(id: String) throws {
         try write { db, log in
             try Self.requireActive(db, table: "task_list", id: id)
-            for task in try String.fetchAll(db, sql: "SELECT id FROM task WHERE list_id = ?", arguments: [id]) {
-                try log.apply(db, .task, id: task, fields: ["list_id": .null])
-            }
-            try log.apply(db, .taskList, id: id, fields: ["deleted_at": log.now.databaseValue])
+            try log.apply(db, .taskList, id: id, fields: ["deleted_at": log.now.databaseValue, "purged_at": .null])
         }
     }
 
@@ -158,7 +152,7 @@ extension DoloopStore {
     public func deleteTag(id: String) throws {
         try write { db, log in
             try Self.requireActive(db, table: "tag", id: id)
-            try log.apply(db, .tag, id: id, fields: ["deleted_at": log.now.databaseValue])
+            try log.apply(db, .tag, id: id, fields: ["deleted_at": log.now.databaseValue, "purged_at": .null])
         }
     }
 

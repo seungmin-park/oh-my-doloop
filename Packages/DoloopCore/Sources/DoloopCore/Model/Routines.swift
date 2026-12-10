@@ -7,6 +7,27 @@ public struct Routine: Hashable, Identifiable, Sendable {
     public var finishDay: LogicalDay?
     public var archivedAt: Date?
     public let createdAt: Date
+    /// 휴지통에 있던 기간. 이 날들은 예정에서 빠진다.
+    public var paused: [ClosedRange<LogicalDay>] = []
+
+    public func isPaused(_ day: LogicalDay) -> Bool {
+        paused.contains { $0.contains(day) }
+    }
+
+    /// `시작~끝`을 쉼표로 이은 저장 형식.
+    static func encodePaused(_ ranges: [ClosedRange<LogicalDay>]) -> String {
+        ranges.map { "\($0.lowerBound)~\($0.upperBound)" }.joined(separator: ",")
+    }
+
+    static func decodePaused(_ text: String) -> [ClosedRange<LogicalDay>]? {
+        var result: [ClosedRange<LogicalDay>] = []
+        for part in text.split(separator: ",") {
+            let ends = part.split(separator: "~")
+            guard ends.count == 2, let start = LogicalDay(String(ends[0])), let end = LogicalDay(String(ends[1])), start <= end else { return nil }
+            result.append(start...end)
+        }
+        return result
+    }
 }
 
 /// `validAfter` 다음 날부터 유효한 습관의 정의. 저장은 바꾼 필드만 하고, 읽을 때 앞 버전에서 채운 값이다.

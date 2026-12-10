@@ -20,7 +20,7 @@ struct TaskListTests {
         #expect(try store.openTasks(inList: home.id).map(\.id) == [inbox.id])
     }
 
-    @Test("목록을 지우면 할 일은 수집함으로, 폴더를 지우면 목록은 폴더 밖으로 나온다")
+    @Test("목록을 지우면 할 일은 수집함에, 폴더를 지우면 목록은 폴더 밖에 보인다")
     func deleteKeepsTasks() throws {
         let store = try makeStore()
         let folder = try store.createFolder(name: "회사")
@@ -31,7 +31,7 @@ struct TaskListTests {
         #expect(try store.lists().first?.folderID == nil)
         try store.deleteList(id: list.id)
         #expect(try store.lists().isEmpty)
-        #expect(try store.task(id: task.id)?.listID == nil)
+        #expect(try store.openTasks(inList: nil).map(\.id) == [task.id])
     }
 
     @Test("목록을 다른 목록 앞으로 옮기고 폴더에 넣는다")

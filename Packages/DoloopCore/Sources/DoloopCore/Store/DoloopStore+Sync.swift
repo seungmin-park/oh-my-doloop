@@ -155,6 +155,8 @@ extension DoloopStore {
             return isReadableOutcome(text)
         case (.reminder, "rule"):
             return ReminderRule(text) != nil
+        case (.routine, "paused"):
+            return Routine.decodePaused(text) != nil
         default:
             return true
         }

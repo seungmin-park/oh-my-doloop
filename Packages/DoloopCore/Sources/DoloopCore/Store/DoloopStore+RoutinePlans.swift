@@ -38,7 +38,7 @@ extension DoloopStore {
     public func deleteRoutineGroup(id: String) throws {
         try write { db, log in
             try Self.requireActive(db, table: "routine_group", id: id)
-            try log.apply(db, .routineGroup, id: id, fields: ["deleted_at": log.now.databaseValue])
+            try log.apply(db, .routineGroup, id: id, fields: ["deleted_at": log.now.databaseValue, "purged_at": .null])
         }
     }
 
@@ -74,6 +74,7 @@ extension DoloopStore {
     }
 
     /// 오늘부터는 이 모드를 예약한 날도 기본 모드가 된다. 어제까지는 그대로 이 모드라서 지난 날의 예정 습관이 바뀌지 않는다.
+    /// 30일 동안 휴지통에서 되살릴 수 있다.
     public func deleteMode(id: String) throws {
         let yesterday = today().adding(days: -1)
         try write { db, log in
@@ -81,6 +82,7 @@ extension DoloopStore {
             try log.apply(db, .mode, id: id, fields: [
                 "finish_day": yesterday.description.databaseValue,
                 "deleted_at": log.now.databaseValue,
+                "purged_at": .null,
             ])
         }
     }
@@ -329,7 +331,7 @@ extension DoloopStore {
                 case .empty:
                     break
                 }
-            } else if let version, day < today {
+            } else if let version, day < today, !routine.isPaused(day) {
                 let rule = version.repeatRule
                 let isWeekly: Bool
                 if case .timesPerWeek = rule.cadence { isWeekly = true } else { isWeekly = false }
@@ -347,7 +349,8 @@ extension DoloopStore {
                     return status != .empty
                 }.count
                 let available = week.filter { other in
-                    records[other] != nil || (versions.last { $0.validAfter < other }?.appears(inMode: modes[other]) ?? false)
+                    records[other] != nil || (!routine.isPaused(other) && other >= routine.startDay
+                        && (versions.last { $0.validAfter < other }?.appears(inMode: modes[other]) ?? false))
                 }.count
                 if kept < min(needed, available) { miss(day) }
             }
