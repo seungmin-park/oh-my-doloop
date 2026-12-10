@@ -85,16 +85,20 @@ extension DoloopStore {
         }
     }
 
-    /// 이 모드에만 나오는 습관의 최신 버전. 모드를 지우면 이 습관들은 나올 날이 없어지므로 지우기 전에 알린다.
+    /// 이 모드를 지우면 나올 모드가 하나도 남지 않는 습관의 최신 버전. 지우기 전에 알린다.
+    /// 다른 모드를 함께 골랐어도 그 모드들이 이미 지워졌으면 여기에 든다.
     public func routinesOnly(inMode id: String) throws -> [RoutineVersion] {
         let today = today()
         return try dbQueue.read { db in
-            try Row.fetchAll(db, sql: """
+            let active = Set(try String.fetchAll(db, sql: "SELECT id FROM mode WHERE deleted_at IS NULL AND name IS NOT NULL"))
+                .subtracting([id])
+                .union([Mode.defaultID])
+            return try Row.fetchAll(db, sql: """
                 SELECT id FROM routine
                 WHERE \(Self.routineComplete) AND deleted_at IS NULL AND (finish_day IS NULL OR finish_day >= ?)
                 """, arguments: [today.description])
                 .compactMap { row in try Self.resolvedVersions(db, routineID: row["id"]).last }
-                .filter { $0.modeIDs == [id] }
+                .filter { $0.modeIDs.contains(id) && $0.modeIDs.isDisjoint(with: active) }
                 .sorted { $0.title < $1.title }
         }
     }

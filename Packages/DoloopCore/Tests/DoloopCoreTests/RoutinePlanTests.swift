@@ -327,7 +327,12 @@ struct ModeTests {
         _ = try store.createRoutine(RoutineDraft(title: "요가", repeatRule: try daily()))
         let gone = try store.createRoutine(RoutineDraft(title: "지운 습관", repeatRule: try daily(), modeIDs: [travel.id]))
         try store.deleteRoutine(id: gone.id)
+        // 함께 고른 다른 모드가 이미 지워졌으면 이 모드가 마지막이다.
+        let camping = try store.createMode(name: "캠핑")
+        let last = try store.createRoutine(RoutineDraft(title: "별 보기", repeatRule: try daily(), modeIDs: [travel.id, camping.id]))
         #expect(try store.routinesOnly(inMode: travel.id).map(\.routineID) == [only.id])
+        try store.deleteMode(id: camping.id)
+        #expect(Set(try store.routinesOnly(inMode: travel.id).map(\.routineID)) == [only.id, last.id])
     }
 
     @Test("모드 예약이 다른 기기로 합쳐진다")
