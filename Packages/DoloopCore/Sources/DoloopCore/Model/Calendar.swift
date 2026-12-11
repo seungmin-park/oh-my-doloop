@@ -92,7 +92,7 @@ public struct CalendarDay: Hashable, Sendable {
     public let blocks: [CalendarBlock]
     /// 그날 마감이지만 시각이 없는 일.
     public let unplaced: [TaskOccurrence]
-    /// 그날 할 일의 무게 합(무거움 1시간, 가벼움 30분).
+    /// 그날 남은 할 일의 무게 합(무거움 1시간, 가벼움 30분). 끝낸 일은 빼고 센다.
     public let loadMinutes: Int
     /// 시간표(7~23시)에서 고정 일정과 습관 블록을 뺀 시간.
     public let freeMinutes: Int

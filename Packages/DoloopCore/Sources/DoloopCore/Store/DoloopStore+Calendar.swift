@@ -116,7 +116,8 @@ extension DoloopStore {
                 unplaced.append(occurrence)
             }
         }
-        let load = tasks.reduce(0) { $0 + CalendarWindow.minutes(for: $1.task.weight) }
+        // 끝낸 일은 더 할 시간이 필요 없으므로 담은 시간에서 뺀다.
+        let load = tasks.filter { !$0.isCompleted }.reduce(0) { $0 + CalendarWindow.minutes(for: $1.task.weight) }
         // 고정 일정과 습관이 겹치면 한 번만 뺀다.
         let busy = blocks.filter { if case .task = $0.kind { false } else { true } }
         var taken = Array(repeating: false, count: CalendarWindow.totalMinutes)

@@ -38,6 +38,11 @@ struct CalendarTests {
         #expect(moved?.id == light.id)
         #expect(moved?.dueDay == day("2026-11-25"))
         #expect(!(try store.calendarDay(day("2026-11-24")).isOver))
+
+        // 끝낸 일은 담은 시간에서 빠진다.
+        let done = try store.createTask(TaskDraft(title: "끝낸 일", dueDay: day("2026-11-23"), weight: .heavy))
+        try store.completeTask(id: done.id)
+        #expect(try store.calendarDay(day("2026-11-23")).loadMinutes == 0)
     }
 
     @Test("할 일을 빈 칸에 놓으면 그날 그 시각이 되고, 겹치거나 시간표 밖이면 놓지 않는다")
