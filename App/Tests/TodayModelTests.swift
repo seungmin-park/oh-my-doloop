@@ -310,3 +310,145 @@ struct TaskPlacesTests {
         #expect(model.detail(of: id)?.subtasks.first?.isDone == true)
     }
 }
+
+@MainActor
+@Suite("루틴 갖추기")
+struct RoutinePlanModelTests {
+    @Test("하루 여러 번 하는 습관은 누를 때마다 세고, 실행 취소하면 앞 횟수로 돌아간다")
+    func counts() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let routine = try model.store.createRoutine(RoutineDraft(title: "물 한 잔", repeatRule: try RepeatRule(.everyDays(1)), maxCountPerDay: 2))
+        model.reload()
+        model.toggle(.routine(routine.id))
+        #expect(model.items.first?.habit?.count == 1)
+        #expect(model.routines[routine.id]?.status == .empty)
+        model.toggle(.routine(routine.id))
+        #expect(model.routines[routine.id]?.status == .done)
+        model.undo()
+        #expect(model.routines[routine.id]?.status == .empty)
+        #expect(model.routines[routine.id]?.record?.count == 1)
+    }
+
+    @Test("행에 연속 기록을, 주간 띠에 신호등을 보여 준다")
+    func streakAndLights() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let routine = try model.store.createRoutine(RoutineDraft(title: "일기", repeatRule: try RepeatRule(.everyDays(1))), startDay: day("2026-11-21"))
+        try model.store.setRoutineStatus(id: routine.id, on: day("2026-11-21"), to: .done)
+        try model.store.setRoutineStatus(id: routine.id, on: day("2026-11-22"), to: .done)
+        model.reload()
+        #expect(model.items.first?.habit?.streak == 2)
+        #expect(model.weekLights[day("2026-11-22")] == .green)
+        #expect(model.weekLights[day("2026-11-20")] == .empty)
+        #expect(model.monthLights(day("2026-11-05"))[day("2026-11-21")] == .green)
+    }
+
+    @Test("오늘의 모드를 바꾸면 그 모드의 습관만 나온다")
+    func todayMode() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let travel = try model.store.createMode(name: "여행")
+        _ = try model.store.createRoutine(RoutineDraft(title: "요가", repeatRule: try RepeatRule(.everyDays(1)), modeIDs: [Mode.defaultID]))
+        _ = try model.store.createRoutine(RoutineDraft(title: "여행 일기", repeatRule: try RepeatRule(.everyDays(1)), modeIDs: [travel.id]))
+        model.reload()
+        #expect(model.items.map(\.title) == ["요가"])
+        model.setTodayMode(travel.id)
+        #expect(model.currentMode?.name == "여행")
+        #expect(model.items.map(\.title) == ["여행 일기"])
+        model.undo()
+        #expect(model.currentMode == nil)
+    }
+
+    @Test("습관 폼에서 묶음과 모드를 고르면 내일부터 적용된다")
+    func formGroupAndModes() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let group = try model.store.createRoutineGroup(title: "아침")
+        let travel = try model.store.createMode(name: "여행")
+        let routine = try model.store.createRoutine(RoutineDraft(title: "요가", repeatRule: try RepeatRule(.everyDays(1))))
+        model.reload()
+        var form = RoutineForm(try #require(model.latestVersion(ofRoutine: routine.id)))
+        form.groupID = group.id
+        form.modeIDs = [travel.id]
+        model.save(routine: routine.id, form)
+        let latest = try #require(model.latestVersion(ofRoutine: routine.id))
+        #expect(latest.groupID == group.id)
+        #expect(latest.modeIDs == [travel.id])
+        #expect(model.items.count == 1)
+    }
+}
+
+@MainActor
+@Suite("휴지통과 실행 취소")
+struct TrashModelTests {
+    @Test("목록·태그·모드·묶음을 지우면 실행 취소로 되돌릴 수 있다")
+    func deleteUndo() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let list = try #require(model.createList("회사"))
+        model.addTask("보고서")
+        let tag = try model.store.createTag(name: "급함")
+        model.createMode("여행")
+        model.createRoutineGroup("아침")
+        model.reload()
+
+        model.deleteList(list.id)
+        #expect(model.lists.isEmpty)
+        model.undo()
+        #expect(model.lists.map(\.id) == [list.id])
+        #expect(try model.store.openTasks(inList: list.id).map(\.title) == ["보고서"])
+
+        model.deleteTag(tag.id)
+        model.undo()
+        #expect(model.tags.map(\.id) == [tag.id])
+
+        let mode = try #require(model.modes.first)
+        model.deleteMode(mode.id)
+        #expect(model.modes.isEmpty)
+        model.undo()
+        #expect(model.modes.map(\.id) == [mode.id])
+
+        let group = try #require(model.routineGroups.first)
+        model.deleteRoutineGroup(group.id)
+        model.undo()
+        #expect(model.routineGroups.map(\.id) == [group.id])
+    }
+
+    @Test("모드 예약을 실행 취소하면 날마다 앞의 모드로 돌아간다")
+    func scheduleUndo() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let travel = try model.store.createMode(name: "여행")
+        let home = try model.store.createMode(name: "집")
+        try model.store.setMode(travel.id, on: [day("2026-11-25")])
+        model.reload()
+        let before = try model.store.modeSchedule(from: day("2026-11-24"), through: day("2026-11-26"))
+        model.scheduleMode(home.id, from: day("2026-11-24"), through: day("2026-11-26"))
+        #expect(try model.store.modeSchedule(from: day("2026-11-24"), through: day("2026-11-26")).map(\.modeID) == [home.id, home.id, home.id])
+        model.undo()
+        #expect(try model.store.modeSchedule(from: day("2026-11-24"), through: day("2026-11-26")) == before)
+    }
+
+    @Test("휴지통에서 되살리고, 영구 삭제와 비우기도 실행 취소한다")
+    func trashScreen() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let list = try #require(model.createList("옛 목록"))
+        model.deleteList(list.id)
+        model.add("~요가")
+        guard case .routine(let routineID) = model.selection else { Issue.record("습관 없음"); return }
+        model.delete(.routine(routineID))
+        model.show(place: .trash)
+        #expect(Set(model.trashItems.map(\.kind)) == [.list, .routine])
+
+        let routineItem = try #require(model.trashItems.first { $0.kind == .routine })
+        model.purge(routineItem)
+        #expect(model.trashItems.map(\.kind) == [.list])
+        model.undo()
+        #expect(model.trashItems.count == 2)
+
+        model.emptyTrash()
+        #expect(model.trashItems.isEmpty)
+        model.undo()
+        #expect(model.trashItems.count == 2)
+
+        let listItem = try #require(model.trashItems.first { $0.kind == .list })
+        model.restoreFromTrash(listItem)
+        #expect(model.lists.map(\.id) == [list.id])
+        #expect(model.trashItems.map(\.kind) == [.routine])
+    }
+}

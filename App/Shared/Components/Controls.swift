@@ -2,13 +2,23 @@ import DoloopCore
 import SwiftUI
 
 /// 습관 상태 버튼. 빈칸(테두리), 달성(채운 원과 체크), 쉼(쉼 색 테두리와 가로줄), 건너뜀(점선 테두리).
+/// 하루 여러 번 하는 습관은 빈칸 테두리 위에 한 만큼 달성 색 호를 그린다.
 struct StatusMark: View {
     let status: RoutineStatus
+    /// 0~1. 하루 횟수 중 한 비율.
+    var progress: Double = 0
 
     var body: some View {
         ZStack {
             Circle().fill(fill)
             Circle().strokeBorder(stroke, style: StrokeStyle(lineWidth: Theme.Line.focusRing, dash: status == .skipped ? [Theme.Line.focusRing, Theme.Line.focusRing] : []))
+            if status == .empty, progress > 0 {
+                Circle()
+                    .inset(by: Theme.Line.focusRing / 2)
+                    .trim(from: 0, to: progress)
+                    .stroke(Theme.Colors.statusDone, lineWidth: Theme.Line.focusRing)
+                    .rotationEffect(.degrees(-90))
+            }
             switch status {
             case .done:
                 Image(systemName: "checkmark")
@@ -69,7 +79,7 @@ struct ItemControl: View {
     var body: some View {
         Button(action: action) {
             switch item.kind {
-            case .routine(let status): StatusMark(status: status)
+            case .routine(let status): StatusMark(status: status, progress: progress)
             case .task(let isDone, _, _): CheckMark(isDone: isDone)
             }
         }
@@ -88,16 +98,27 @@ struct ItemControl: View {
         #endif
     }
 
+    private var progress: Double {
+        guard let habit = item.habit, habit.maxCount > 1 else { return 0 }
+        return Double(habit.count) / Double(habit.maxCount)
+    }
+
+    private var isCounting: Bool {
+        guard case .routine(.empty) = item.kind, let habit = item.habit else { return false }
+        return habit.maxCount > 1
+    }
+
     private var accessibilityValue: String {
+        if isCounting, let habit = item.habit { return "\(habit.maxCount)번 중 \(habit.count)번" }
         switch item.kind {
-        case .routine(let status): StatusText.name(status)
-        case .task(let isDone, _, _): isDone ? "완료" : "남음"
+        case .routine(let status): return StatusText.name(status)
+        case .task(let isDone, _, _): return isDone ? "완료" : "남음"
         }
     }
 
     private var hint: String {
         switch item.kind {
-        case .routine(let status): status == .empty ? "달성으로 표시합니다" : "비웁니다"
+        case .routine(let status): isCounting ? "한 번 더 한 것으로 셉니다" : status == .empty ? "달성으로 표시합니다" : "비웁니다"
         case .task(let isDone, _, _): isDone ? "남음으로 되돌립니다" : "완료합니다"
         }
     }
@@ -120,6 +141,15 @@ enum StatusText {
         case .skipped: "건너뜀"
         case .empty, .done: nil
         }
+    }
+
+    /// 하루 여러 번 하는 습관의 횟수와 연속 기록. 예: `1/3 · 5일 연속`
+    static func habitMeta(_ status: RoutineStatus, _ habit: TodayItem.Habit?) -> String? {
+        guard let habit else { return nil }
+        var parts: [String] = []
+        if habit.maxCount > 1, status == .empty { parts.append("\(habit.count)/\(habit.maxCount)") }
+        if habit.streak > 0 { parts.append("\(habit.streak)일 연속") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 

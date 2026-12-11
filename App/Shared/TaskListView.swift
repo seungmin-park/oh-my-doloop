@@ -26,9 +26,9 @@ struct TaskListView: View {
         }
         .background(Theme.Colors.bgPane)
         .confirmationDialog("휴지통을 비울까요?", isPresented: $confirmEmpty, titleVisibility: .visible) {
-            Button("\(model.trashTasks.count)개 영구 삭제", role: .destructive) { model.emptyTrash() }
+            Button("\(model.trashItems.count)개 영구 삭제", role: .destructive) { model.emptyTrash() }
         } message: {
-            Text("비운 일은 휴지통에서 사라집니다.")
+            Text("비운 것은 휴지통에서 사라집니다. 바로 뒤에는 실행 취소로 되돌릴 수 있습니다.")
         }
     }
 
@@ -57,7 +57,7 @@ struct TaskListView: View {
             case .inbox, .list, .tag:
                 Chip(title: "무게로 묶기", isOn: model.groupByWeight) { model.groupByWeight.toggle() }
             case .trash:
-                if !model.trashTasks.isEmpty {
+                if !model.trashItems.isEmpty {
                     Button("휴지통 비우기") { confirmEmpty = true }
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.Colors.statusMissed)
@@ -114,25 +114,51 @@ struct TaskListView: View {
     // MARK: 휴지통
 
     @ViewBuilder private var trash: some View {
-        if model.trashTasks.isEmpty {
+        Text("지운 것은 \(DoloopStore.trashRetentionDays)일 동안 여기 남고, 그 뒤에는 완전히 지워집니다.")
+            .font(Theme.font(.caption))
+            .foregroundStyle(Theme.Colors.textTertiary)
+            .padding(.bottom, Theme.Space.s2)
+        if model.trashItems.isEmpty {
             empty("휴지통이 비어 있습니다.")
         }
-        ForEach(model.trashTasks) { task in
+        ForEach(model.trashItems) { item in
             HStack(spacing: Theme.Space.s3) {
-                Text(task.title)
-                    .font(Theme.font(.rowTitle))
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button("되살리기") { model.restoreFromTrash(task.id) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.title)
+                        .font(Theme.font(.rowTitle))
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .lineLimit(1)
+                    Text("\(Self.kindName(item.kind)) · \(Self.daysLeft(item, now: model.now))일 뒤 완전히 지워짐")
+                        .font(Theme.font(.caption))
+                        .foregroundStyle(Theme.Colors.textTertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button("되살리기") { model.restoreFromTrash(item) }
                     .foregroundStyle(Theme.Colors.accent)
-                Button("영구 삭제") { model.purge(task.id) }
+                Button("영구 삭제") { model.purge(item) }
                     .foregroundStyle(Theme.Colors.statusMissed)
             }
             .buttonStyle(.plain)
-            .frame(minHeight: Theme.Size.rowList)
+            .frame(minHeight: Theme.Size.rowListTwoLine)
             .overlay(alignment: .bottom) { divider }
         }
+    }
+
+    private static func kindName(_ kind: TrashKind) -> String {
+        switch kind {
+        case .task: "할 일"
+        case .routine: "습관"
+        case .list: "목록"
+        case .folder: "폴더"
+        case .tag: "태그"
+        case .mode: "모드"
+        case .routineGroup: "루틴 묶음"
+        }
+    }
+
+    /// 남은 날. 하루가 덜 남아도 1일로 보여 준다.
+    private static func daysLeft(_ item: TrashItem, now: Date) -> Int {
+        max(1, Int((item.expiresAt.timeIntervalSince(now) / 86_400).rounded(.up)))
     }
 
     // MARK: 부품

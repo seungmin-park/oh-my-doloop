@@ -1,10 +1,11 @@
 import DoloopCore
 import SwiftUI
 
-/// 주간 띠. 오늘을 가운데 두고 앞뒤 사흘을 보여 준다. 오지 않은 날은 고를 수 없다.
+/// 주간 띠. 오늘을 가운데 두고 앞뒤 사흘을 보여 준다. 오지 않은 날은 고를 수 없다. 날짜 아래 점은 그날의 신호등이다.
 struct WeekStrip: View {
     let selected: LogicalDay
     let today: LogicalDay
+    var lights: [LogicalDay: TrafficLight] = [:]
     let onSelect: (LogicalDay) -> Void
 
     var body: some View {
@@ -15,7 +16,7 @@ struct WeekStrip: View {
                     .buttonStyle(.plain)
                     .disabled(day > today)
                     .frame(maxWidth: .infinity)
-                    .accessibilityLabel(DayText.long(day))
+                    .accessibilityLabel(LightText.label(DayText.long(day), lights[day]))
                     .accessibilityAddTraits(day == selected ? .isSelected : [])
             }
         }
@@ -35,6 +36,7 @@ struct WeekStrip: View {
                 .background(
                     Circle().fill(isToday ? Theme.Colors.accent : isSelected ? Theme.Colors.accentSoft : .clear)
                 )
+            LightDot(light: lights[day] ?? .empty)
         }
         .padding(.vertical, Theme.Space.s1)
         .contentShape(Rectangle())

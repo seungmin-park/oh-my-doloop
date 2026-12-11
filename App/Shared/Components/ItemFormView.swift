@@ -9,6 +9,9 @@ struct ItemFormView: View {
     }
 
     @State var value: Value
+    /// 습관 폼에서 고를 수 있는 묶음과 모드.
+    var groups: [RoutineGroup] = []
+    var modes: [Mode] = []
     let onSave: (Value) -> Void
     let onCancel: () -> Void
     @State private var titleMissing = false
@@ -116,6 +119,23 @@ struct ItemFormView: View {
                 RepeatEditor(kind: Binding(get: { form.repeatKind }, set: { form.repeatKind = $0; set(form) }))
             }
             whenRow(Binding(get: { form.schedule }, set: { form.schedule = $0; set(form) }))
+            FormRow("묶음") {
+                Picker("묶음", selection: Binding(get: { form.groupID }, set: { form.groupID = $0; set(form) })) {
+                    Text("없음").tag(String?.none)
+                    ForEach(groups) { group in Text(group.title).tag(Optional(group.id)) }
+                    // 다른 기기에서 지운 묶음도 고른 채로 보이게 한다.
+                    if let id = form.groupID, !groups.contains(where: { $0.id == id }) {
+                        Text("지운 묶음").tag(Optional(id))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            if !modes.isEmpty || !form.modeIDs.isEmpty {
+                FormRow("모드") {
+                    ModePicker(modeIDs: Binding(get: { form.modeIDs }, set: { form.modeIDs = $0; set(form) }), modes: modes)
+                }
+            }
             Text("고친 내용은 내일부터 적용됩니다. 오늘까지의 기록은 그대로입니다.")
                 .font(Theme.font(.caption))
                 .foregroundStyle(Theme.Colors.textTertiary)
@@ -144,6 +164,30 @@ struct ItemFormView: View {
     private func whenRow(_ schedule: Binding<Schedule>) -> some View {
         FormRow("언제") {
             ScheduleEditor(schedule: schedule)
+        }
+    }
+}
+
+/// 습관이 나올 모드. "모든 모드"를 고르거나 기본과 각 모드를 골라 담는다. 하나도 안 고르면 모든 모드가 된다.
+struct ModePicker: View {
+    @Binding var modeIDs: Set<String>
+    let modes: [Mode]
+
+    var body: some View {
+        FlowLayout(spacing: Theme.Space.s2) {
+            Chip(title: "모든 모드", isOn: modeIDs.isEmpty) { modeIDs = [] }
+            chip(Mode.defaultID, "기본")
+            ForEach(modes) { mode in chip(mode.id, mode.name) }
+            // 지운 모드도 고른 채로 보여서 뺄 수 있게 한다.
+            ForEach(modeIDs.filter { id in id != Mode.defaultID && !modes.contains { $0.id == id } }.sorted(), id: \.self) { id in
+                chip(id, "지운 모드")
+            }
+        }
+    }
+
+    private func chip(_ id: String, _ title: String) -> some View {
+        Chip(title: title, isOn: modeIDs.contains(id)) {
+            if modeIDs.contains(id) { modeIDs.remove(id) } else { modeIDs.insert(id) }
         }
     }
 }

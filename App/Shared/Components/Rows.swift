@@ -33,7 +33,7 @@ struct RowBody: View {
     @ViewBuilder private var meta: some View {
         switch item.kind {
         case .routine(let status):
-            if let text = StatusText.meta(status) {
+            if let text = StatusText.meta(status) ?? StatusText.habitMeta(status, item.habit) {
                 Text(text)
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.Colors.textTertiary)

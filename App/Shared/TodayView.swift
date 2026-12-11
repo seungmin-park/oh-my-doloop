@@ -8,6 +8,9 @@ struct TodayView: View {
     let onOpen: (ItemID) -> Void
     let onEdit: (ItemID) -> Void
     var isCompact = false
+    @State private var showingSettings = false
+    @State private var showingMonth = false
+    @State private var month: LogicalDay?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,6 +29,15 @@ struct TodayView: View {
                 .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
         }
         .background(Theme.Colors.bgPane)
+        .sheet(isPresented: $showingSettings) {
+            RoutineSettingsView(model: model) { showingSettings = false }
+                #if os(macOS)
+                .frame(width: Theme.Size.widthForm)
+                .frame(minHeight: Theme.Size.heightWindowMin)
+                #else
+                .presentationDetents([.large])
+                #endif
+        }
     }
 
     private var header: some View {
@@ -40,10 +52,71 @@ struct TodayView: View {
                 Text("\(DayText.long(model.day)), 루틴 \(model.routineCount)개 중 \(model.routineDoneCount)개 달성")
                     .font(Theme.font(.body))
                     .foregroundStyle(Theme.Colors.textSecondary)
+                HStack(spacing: Theme.Space.s3) {
+                    modeMenu
+                    monthButton
+                }
+                .padding(.top, Theme.Space.s1)
             }
             if !isCompact { Spacer(minLength: 0) }
-            WeekStrip(selected: model.day, today: model.today) { model.show(day: $0) }
+            WeekStrip(selected: model.day, today: model.today, lights: model.weekLights) { model.show(day: $0) }
                 .frame(maxWidth: isCompact ? .infinity : Theme.Size.widthWeek)
+        }
+    }
+
+    /// 오늘의 모드를 바꾸고 루틴 설정을 연다. 지난 날은 그날의 모드를 보여 주기만 한다.
+    private var modeMenu: some View {
+        Menu {
+            if model.isToday {
+                Picker("오늘의 모드", selection: Binding(get: { model.currentMode?.id }, set: { model.setTodayMode($0) })) {
+                    Text("기본").tag(String?.none)
+                    ForEach(model.modes) { mode in Text(mode.name).tag(Optional(mode.id)) }
+                }
+                .pickerStyle(.inline)
+                Divider()
+            }
+            Button("루틴 설정…") { showingSettings = true }
+        } label: {
+            Label("\(model.currentMode?.name ?? "기본") 모드", systemImage: "square.stack")
+                .font(Theme.font(.caption, .medium))
+                .foregroundStyle(Theme.Colors.accent)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("모드: \(model.currentMode?.name ?? "기본")")
+    }
+
+    /// 이달의 신호등. 날을 누르면 그날로 간다.
+    private var monthButton: some View {
+        Button {
+            month = model.day
+            showingMonth = true
+        } label: {
+            Label("달력", systemImage: "calendar")
+                .font(Theme.font(.caption, .medium))
+                .foregroundStyle(Theme.Colors.accent)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $showingMonth) {
+            let shown = month ?? model.day
+            let lights = model.monthLights(shown)
+            MonthGrid(
+                month: Binding(get: { month ?? model.day }, set: { month = $0 }),
+                today: model.today,
+                selected: model.day,
+                dot: { day in
+                    let light = lights[day] ?? .empty
+                    return (LightText.color(light), LightText.name(light))
+                },
+                onSelect: { day in
+                    model.show(day: day)
+                    showingMonth = false
+                }
+            )
+            .padding(Theme.Space.s4)
+            .frame(width: Theme.Size.widthWeek)
+            .presentationCompactAdaptation(.popover)
         }
     }
 

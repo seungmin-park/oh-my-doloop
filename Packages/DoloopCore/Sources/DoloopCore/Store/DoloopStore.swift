@@ -12,6 +12,10 @@ public enum DoloopError: Error, Equatable, Sendable {
     case beforeStart
     case afterFinish
     case futureDay
+    /// 지난 날의 모드는 바꿀 수 없다.
+    case pastDay
+    /// 같은 이름이 이미 있다.
+    case nameTaken
     case notScheduled
     /// 습관에는 끝낸 날 기준 반복과 횟수 제한을 쓰지 않는다.
     case unsupportedRepeat

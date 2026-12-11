@@ -36,6 +36,7 @@ extension TodayModel {
         doneTodayIDs = Set(try store.tasks(on: today).filter(\.isCompleted).map(\.task.id))
         completedTasks = place == .completed ? try store.completedTasks() : []
         trashTasks = place == .trash ? try store.deletedTasks() : []
+        trashItems = place == .trash ? try store.trash() : []
     }
 
     func show(place newPlace: Place) {
@@ -332,33 +333,36 @@ extension TodayModel {
         }
     }
 
-    /// 목록을 지우면 안의 일은 수집함으로 옮겨 간다. 되돌리기는 목록 자리만 되살리지 않으므로 알림 띠에 되돌리기를 두지 않는다.
+    /// 목록을 휴지통으로 옮긴다. 안의 일은 그동안 수집함에 보이고, 목록을 되살리면 돌아간다.
     func deleteList(_ id: String) {
         guard let list = lists.first(where: { $0.id == id }) else { return }
         if place == .list(id) { place = .inbox }
-        perform {
-            try store.deleteList(id: id)
-        } toast: {
-            Toast(message: "\(Josa.eulReul(list.name)) 지웠습니다. 안의 일은 수집함으로 옮겼습니다", undo: nil)
+        moveToTrash(.list, id: id, message: "\(Josa.eulReul(list.name)) 휴지통으로 옮겼습니다. 안의 일은 수집함에 보입니다") {
+            try $0.deleteList(id: id)
         }
     }
 
     func deleteFolder(_ id: String) {
         guard let folder = folders.first(where: { $0.id == id }) else { return }
-        perform {
-            try store.deleteFolder(id: id)
-        } toast: {
-            Toast(message: "\(Josa.eulReul(folder.name)) 지웠습니다. 안의 목록은 밖으로 꺼냈습니다", undo: nil)
+        moveToTrash(.folder, id: id, message: "\(Josa.eulReul(folder.name)) 휴지통으로 옮겼습니다. 안의 목록은 밖에 보입니다") {
+            try $0.deleteFolder(id: id)
         }
     }
 
     func deleteTag(_ id: String) {
         guard let tag = tags.first(where: { $0.id == id }) else { return }
         if place == .tag(id) { place = .inbox }
+        moveToTrash(.tag, id: id, message: "#\(tag.name) 태그를 휴지통으로 옮겼습니다") {
+            try $0.deleteTag(id: id)
+        }
+    }
+
+    /// 휴지통으로 옮기고, 실행 취소하면 되살린다.
+    func moveToTrash(_ kind: TrashKind, id: String, message: String, delete: (DoloopStore) throws -> Void) {
         perform {
-            try store.deleteTag(id: id)
+            try delete(store)
         } toast: {
-            Toast(message: "#\(tag.name) 태그를 지웠습니다", undo: nil)
+            Toast(message: message) { [store] in try store.restore(kind, id: id) }
         }
     }
 
@@ -405,31 +409,55 @@ extension TodayModel {
     // MARK: 휴지통
 
     func restoreFromTrash(_ id: String) {
-        guard let task = trashTasks.first(where: { $0.id == id }) else { return }
+        guard let item = trashItems.first(where: { $0.kind == .task && $0.entityID == id }) else { return }
+        restoreFromTrash(item)
+    }
+
+    /// 휴지통에서 되살린다. 실행 취소하면 다시 휴지통으로 간다.
+    func restoreFromTrash(_ item: TrashItem) {
         perform {
-            try store.restoreTask(id: id)
+            try store.restore(item.kind, id: item.entityID)
         } toast: {
-            Toast(message: "\(Josa.eulReul(task.title)) 되살렸습니다") { [store] in try store.deleteTask(id: id) }
+            Toast(message: "\(Josa.eulReul(item.title)) 되살렸습니다") { [store] in try Self.delete(item, in: store) }
         }
     }
 
-    /// 영구 삭제. 휴지통에서만 빠지고, 실행 취소로 되살릴 수 있다.
     func purge(_ id: String) {
-        guard let task = trashTasks.first(where: { $0.id == id }) else { return }
+        guard let item = trashItems.first(where: { $0.kind == .task && $0.entityID == id }) else { return }
+        purge(item)
+    }
+
+    /// 영구 삭제. 휴지통에서도 빠지고, 실행 취소하면 휴지통으로 돌아온다.
+    func purge(_ item: TrashItem) {
         perform {
-            try store.purgeTask(id: id)
+            try store.purge(item.kind, id: item.entityID)
         } toast: {
-            Toast(message: "\(Josa.eulReul(task.title)) 영구 삭제했습니다", undo: nil)
+            Toast(message: "\(Josa.eulReul(item.title)) 영구 삭제했습니다") { [store] in try store.unpurge(item.kind, id: item.entityID) }
         }
     }
 
     func emptyTrash() {
-        let count = trashTasks.count
-        guard count > 0 else { return }
+        guard !trashItems.isEmpty else { return }
+        var emptied: [TrashItem] = []
         perform {
-            try store.emptyTrash()
+            emptied = try store.emptyTrash()
         } toast: {
-            Toast(message: "휴지통을 비웠습니다(\(count)개)", undo: nil)
+            Toast(message: "휴지통을 비웠습니다(\(emptied.count)개)") { [store] in
+                for item in emptied { try store.unpurge(item.kind, id: item.entityID) }
+            }
+        }
+    }
+
+    /// 되살린 것을 다시 휴지통으로 보낸다. 되살리기의 실행 취소에 쓴다.
+    private static func delete(_ item: TrashItem, in store: DoloopStore) throws {
+        switch item.kind {
+        case .task: try store.deleteTask(id: item.entityID)
+        case .routine: try store.deleteRoutine(id: item.entityID)
+        case .list: try store.deleteList(id: item.entityID)
+        case .folder: try store.deleteFolder(id: item.entityID)
+        case .tag: try store.deleteTag(id: item.entityID)
+        case .mode: try store.deleteMode(id: item.entityID)
+        case .routineGroup: try store.deleteRoutineGroup(id: item.entityID)
         }
     }
 

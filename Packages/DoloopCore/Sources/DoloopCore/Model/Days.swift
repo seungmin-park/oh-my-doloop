@@ -8,16 +8,50 @@ public enum TrafficLight: String, CaseIterable, Codable, Hashable, Sendable {
 public struct DaySummary: Hashable, Sendable {
     public let day: LogicalDay
     public let light: TrafficLight
-    public let successCount: Int
+    public let doneCount: Int
+    public let restCount: Int
+    /// 비율의 분모: 그날 예정된 습관에서 건너뛴 것을 뺀 수.
     public let totalCount: Int
+
+    /// (달성 + 쉼 × 0.5) ÷ (예정 − 건너뜀). 분모가 0이면 `nil`.
+    public var ratio: Double? {
+        totalCount > 0 ? (Double(doneCount) + Double(restCount) * 0.5) / Double(totalCount) : nil
+    }
+}
+
+/// 습관 하나의 하루 표시. 월 달력과 연속 기록 계산에 쓴다.
+public enum RoutineDayMark: String, Hashable, Sendable {
+    case done, rest, skipped
+    /// 예정된 날을 비운 채 지나감.
+    case missed
+    /// 비운 채 지나갔지만 방패가 막아 연속이 이어짐.
+    case shielded
 }
 
 /// 연속 기록. 기록에서 계산하는 값이라 저장하거나 동기화하지 않는다.
 public struct Streak: Hashable, Sendable {
-    public let routineID: String
-    public let startDay: LogicalDay
-    public let endDay: LogicalDay
+    public static let shieldEvery = 3
+    public static let maxShields = 2
+
+    /// 지금 이어지는 연속 달성 수. 쉼과 건너뜀은 끊지도 늘리지도 않는다.
     public let count: Int
+    /// 지금 이어지는 연속의 첫 달성일.
+    public let startDay: LogicalDay?
+    /// 남은 방패. 연속 달성이 3의 배수가 될 때마다 하나씩 얻고 2개까지 모은다.
+    public let shields: Int
+    /// 가장 긴 연속.
+    public let best: Int
+    /// 마지막으로 끊긴 연속의 길이. 끊긴 적이 없으면 `nil`.
+    public let brokenCount: Int?
+    /// 마지막으로 연속이 끊긴 날.
+    public let brokenDay: LogicalDay?
+}
+
+/// 습관 하나의 지난 기록: 날짜별 표시와 연속 기록.
+public struct RoutineHistory: Hashable, Sendable {
+    public let routineID: String
+    public let marks: [LogicalDay: RoutineDayMark]
+    public let streak: Streak
 }
 
 public enum FocusOwner: String, CaseIterable, Codable, Hashable, Sendable {

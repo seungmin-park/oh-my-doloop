@@ -36,7 +36,7 @@ struct MacRootView: View {
         .overlay(alignment: .bottom) { toast }
         .sheet(item: $editing) { id in
             if let value = model.formValue(for: id) {
-                ItemFormView(value: value, onSave: { model.save(id, $0); editing = nil }, onCancel: { editing = nil })
+                ItemFormView(value: value, groups: model.routineGroups, modes: model.modes, onSave: { model.save(id, $0); editing = nil }, onCancel: { editing = nil })
                     .frame(width: Theme.Size.widthForm)
                     .frame(minHeight: Theme.Size.heightWindowMin)
             }

@@ -13,6 +13,10 @@ enum ChangeEntity: String, CaseIterable {
     case taskTag = "task_tag"
     case checklistItem = "checklist_item"
     case reminder
+    case routineGroup = "routine_group"
+    case mode
+    case modeSchedule = "mode_schedule"
+    case setting
 }
 
 enum Schema {
@@ -29,6 +33,14 @@ enum Schema {
         migrator.registerMigration("v3-tasks") { db in
             try db.execute(sql: v3Tasks)
             // 예전 버전이 받았지만 표나 열이 없어 기록에만 남긴 값을 새 표와 열에 채운다.
+            try replayLog(db)
+        }
+        migrator.registerMigration("v4-routines") { db in
+            try db.execute(sql: v4Routines)
+            try replayLog(db)
+        }
+        migrator.registerMigration("v5-trash") { db in
+            try db.execute(sql: v5Trash)
             try replayLog(db)
         }
         return migrator
@@ -136,6 +148,59 @@ enum Schema {
     CREATE INDEX task_parent_id ON task (parent_id);
     -- 끝낸 날 기준 반복을 끝낼 때 옮기기 전의 마감일. 완료를 되돌리면 이 날로 돌아간다.
     ALTER TABLE task_completion ADD COLUMN prior_due_day TEXT CHECK (prior_due_day IS NULL OR prior_due_day GLOB \(dayPattern));
+    """
+
+    /// 루틴 묶음·모드·날짜별 모드·설정을 동기화 대상으로 넣는다. v1의 이 표들은 쓰는 곳이 없어 비어 있다.
+    private static let v4Routines = """
+    DROP TABLE routine_group;
+    DROP TABLE mode;
+    DROP TABLE mode_schedule;
+
+    CREATE TABLE routine_group (
+        id TEXT PRIMARY KEY,
+        title TEXT CHECK (title IS NULL OR length(title) > 0),
+        sort_order REAL,
+        deleted_at INTEGER
+    ) STRICT;
+
+    -- 지운 모드는 finish_day까지의 날에는 그대로 적용되어 지난 날의 예정 습관이 바뀌지 않는다.
+    CREATE TABLE mode (
+        id TEXT PRIMARY KEY,
+        name TEXT CHECK (name IS NULL OR length(name) > 0),
+        sort_order REAL,
+        finish_day TEXT CHECK (finish_day IS NULL OR finish_day GLOB \(dayPattern)),
+        deleted_at INTEGER
+    ) STRICT;
+
+    -- id는 날짜다. mode_id가 빈 문자열이면 그날은 기본 모드로 돌아간다.
+    CREATE TABLE mode_schedule (
+        id TEXT PRIMARY KEY CHECK (id GLOB \(dayPattern)),
+        mode_id TEXT
+    ) STRICT;
+
+    -- 두 기기가 같이 쓰는 설정. id는 설정 이름이다.
+    CREATE TABLE setting (
+        id TEXT PRIMARY KEY,
+        value TEXT
+    ) STRICT;
+
+    -- 습관이 나오는 모드. 쉼표로 이은 모드 id이고, 빈 문자열이면 모든 모드에 나온다.
+    ALTER TABLE routine_version ADD COLUMN modes TEXT;
+    """
+
+    /// 휴지통. 습관·목록·폴더·태그·모드·루틴 묶음에 영구 삭제 표시를, 습관에 되살리기용 값을 더한다.
+    private static let v5Trash = """
+    -- 휴지통: 지운 것은 30일 동안 되살릴 수 있고, purged_at이 있거나 30일이 지나면 휴지통에서도 사라진다.
+    ALTER TABLE routine ADD COLUMN purged_at INTEGER;
+    ALTER TABLE task_list ADD COLUMN purged_at INTEGER;
+    ALTER TABLE list_folder ADD COLUMN purged_at INTEGER;
+    ALTER TABLE tag ADD COLUMN purged_at INTEGER;
+    ALTER TABLE mode ADD COLUMN purged_at INTEGER;
+    ALTER TABLE routine_group ADD COLUMN purged_at INTEGER;
+    -- 습관을 지우기 전의 끝나는 날. 빈 문자열이면 끝나는 날이 없었다. 되살릴 때 쓴다.
+    ALTER TABLE routine ADD COLUMN prior_finish_day TEXT CHECK (prior_finish_day IS NULL OR prior_finish_day = '' OR prior_finish_day GLOB \(dayPattern));
+    -- 휴지통에 있던 날들. `시작~끝`을 쉼표로 잇는다. 이 날들은 예정에서 빠져 지난 신호등과 연속 기록이 바뀌지 않는다.
+    ALTER TABLE routine ADD COLUMN paused TEXT;
     """
 
     private static let dayPattern = "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"

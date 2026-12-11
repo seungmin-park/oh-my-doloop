@@ -10,6 +10,9 @@ public struct RoutineDraft: Hashable, Sendable {
     public var maxCountPerDay: Int
     public var miniTitle: String?
     public var maxTitle: String?
+    public var groupID: String?
+    /// 비어 있으면 모든 모드에 나온다.
+    public var modeIDs: Set<String>
 
     public init(
         title: String,
@@ -18,7 +21,9 @@ public struct RoutineDraft: Hashable, Sendable {
         repeatRule: RepeatRule,
         maxCountPerDay: Int = 1,
         miniTitle: String? = nil,
-        maxTitle: String? = nil
+        maxTitle: String? = nil,
+        groupID: String? = nil,
+        modeIDs: Set<String> = []
     ) {
         self.title = title
         self.cue = cue
@@ -27,6 +32,8 @@ public struct RoutineDraft: Hashable, Sendable {
         self.maxCountPerDay = maxCountPerDay
         self.miniTitle = miniTitle
         self.maxTitle = maxTitle
+        self.groupID = groupID
+        self.modeIDs = modeIDs
     }
 }
 
@@ -41,6 +48,9 @@ public struct RoutinePatch: Hashable, Sendable {
     public var miniTitle: String??
     /// `.some(nil)`이면 지운다.
     public var maxTitle: String??
+    /// `.some(nil)`이면 묶음에서 뺀다.
+    public var groupID: String??
+    public var modeIDs: Set<String>?
 
     public init(
         title: String? = nil,
@@ -49,7 +59,9 @@ public struct RoutinePatch: Hashable, Sendable {
         repeatRule: RepeatRule? = nil,
         maxCountPerDay: Int? = nil,
         miniTitle: String?? = nil,
-        maxTitle: String?? = nil
+        maxTitle: String?? = nil,
+        groupID: String?? = nil,
+        modeIDs: Set<String>? = nil
     ) {
         self.title = title
         self.cue = cue
@@ -58,6 +70,8 @@ public struct RoutinePatch: Hashable, Sendable {
         self.maxCountPerDay = maxCountPerDay
         self.miniTitle = miniTitle
         self.maxTitle = maxTitle
+        self.groupID = groupID
+        self.modeIDs = modeIDs
     }
 
     fileprivate func apply(to draft: inout RoutineDraft) -> Set<String> {
@@ -69,6 +83,8 @@ public struct RoutinePatch: Hashable, Sendable {
         if let maxCountPerDay { draft.maxCountPerDay = maxCountPerDay; fields.insert("max_count_per_day") }
         if let miniTitle { draft.miniTitle = miniTitle; fields.insert("mini_title") }
         if let maxTitle { draft.maxTitle = maxTitle; fields.insert("max_title") }
+        if let groupID { draft.groupID = groupID; fields.insert("group_id") }
+        if let modeIDs { draft.modeIDs = modeIDs; fields.insert("modes") }
         return fields
     }
 }
@@ -80,6 +96,7 @@ extension DoloopStore {
         let fields = try versionFields(draft, anchor: start)
         let id = newID()
         return try write { db, log in
+            try Self.requireRoutineRefs(db, groupID: draft.groupID, modeIDs: draft.modeIDs)
             try log.apply(db, .routine, id: id, fields: [
                 "start_day": start.description.databaseValue,
                 "finish_day": .null,
@@ -107,9 +124,16 @@ extension DoloopStore {
                 repeatRule: latest.repeatRule,
                 maxCountPerDay: latest.maxCountPerDay,
                 miniTitle: latest.miniTitle,
-                maxTitle: latest.maxTitle
+                maxTitle: latest.maxTitle,
+                groupID: latest.groupID,
+                modeIDs: latest.modeIDs
             )
             let touched = patch.apply(to: &draft)
+            try Self.requireRoutineRefs(
+                db,
+                groupID: touched.contains("group_id") ? draft.groupID : nil,
+                modeIDs: touched.contains("modes") ? draft.modeIDs : []
+            )
 
             // 시간대를 옮겨 오늘이 앞당겨져도 이미 기록에 쓰인 날은 건드리지 않는다.
             let lastRecordDay = try String
@@ -138,8 +162,8 @@ extension DoloopStore {
         }
     }
 
-    /// 앞으로는 나오지 않게 하고, 어제까지의 기록은 지난 날짜 조회에 남긴다.
-    /// - Returns: 지우기 전의 습관. 실행 취소 때 `restoreRoutine(_:)`에 넘긴다.
+    /// 앞으로는 나오지 않게 하고, 어제까지의 기록은 지난 날짜 조회에 남긴다. 30일 동안 휴지통에서 되살릴 수 있다.
+    /// - Returns: 지우기 전의 습관.
     @discardableResult
     public func deleteRoutine(id: String) throws -> Routine {
         let yesterday = today().adding(days: -1)
@@ -147,26 +171,56 @@ extension DoloopStore {
             let routine = try activeRoutine(db, id: id)
             let finish = min(routine.finishDay ?? yesterday, yesterday)
             try log.apply(db, .routine, id: id, fields: [
+                "prior_finish_day": (routine.finishDay?.description ?? "").databaseValue,
                 "finish_day": finish.description.databaseValue,
                 "deleted_at": log.now.databaseValue,
+                "purged_at": .null,
             ])
             return routine
         }
     }
 
-    /// 지운 습관을 지우기 전의 끝나는 날과 함께 되살린다. 실행 취소에 쓴다.
-    public func restoreRoutine(_ previous: Routine) throws {
+    /// 지운 습관을 되살린다. 오늘부터 다시 나오고, 지우기 전의 끝나는 날도 돌아온다.
+    /// 휴지통에 있던 지난 날들은 쉬어 간 기간으로 남겨, 그날들이 빠진 날로 바뀌지 않게 한다.
+    public func restoreRoutine(id: String) throws {
+        let today = today()
         try write { db, log in
-            guard let row = try Row.fetchOne(db, sql: "SELECT deleted_at FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [previous.id]) else {
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [id]) else {
                 throw DoloopError.notFound
             }
             let deletedAt: Int64? = row["deleted_at"]
             guard deletedAt != nil else { return }
-            try log.apply(db, .routine, id: previous.id, fields: [
-                "finish_day": previous.finishDay?.description.databaseValue ?? .null,
+            let routine = try Self.decodeRoutine(row)
+            let priorText: String? = row["prior_finish_day"]
+            let prior: LogicalDay?
+            if let priorText {
+                prior = LogicalDay(priorText)
+            } else {
+                // 휴지통이 생기기 전에 지운 습관이라 지우기 전의 끝나는 날을 모른다.
+                // 끝나는 날이 지운 전날보다 앞이면 원래 끝나는 날로 보고, 아니면 끝나는 날이 없었던 것으로 본다.
+                let deletedDay = LogicalDay(date: row.date("deleted_at"), timeZone: timeZone())
+                prior = routine.finishDay.flatMap { $0 < deletedDay.adding(days: -1) ? $0 : nil }
+            }
+            var paused = routine.paused
+            if let finish = routine.finishDay, prior.map({ $0 > finish }) ?? true {
+                let gapEnd = min(today.adding(days: -1), prior ?? today)
+                if finish.adding(days: 1) <= gapEnd { paused.append(finish.adding(days: 1)...gapEnd) }
+            }
+            var fields: [String: DatabaseValue] = [
+                "finish_day": prior.map(\.description).fieldValue,
+                // 다 쓴 값은 비운다. 다음 삭제가 이 값을 다시 쓰지 않게 한다(예전 버전이 지워도 모름으로 읽는다).
+                "prior_finish_day": .null,
                 "deleted_at": .null,
-            ])
+                "purged_at": .null,
+            ]
+            if paused != routine.paused { fields["paused"] = Routine.encodePaused(paused).databaseValue }
+            try log.apply(db, .routine, id: id, fields: fields)
         }
+    }
+
+    /// 실행 취소용. `restoreRoutine(id:)`와 같다.
+    public func restoreRoutine(_ previous: Routine) throws {
+        try restoreRoutine(id: previous.id)
     }
 
     public func routine(id: String) throws -> Routine? {
@@ -189,67 +243,106 @@ extension DoloopStore {
     }
 
     /// 그날 할 습관. 이미 기록이 있으면 기록할 때의 버전으로 보여 준다. 지운 습관은 기록이 있는 지난날에만 나온다.
+    /// 그날의 모드에 나오지 않는 습관은 기록이 없으면 빠진다.
     public func routines(on day: LogicalDay) throws -> [RoutineOccurrence] {
-        try dbQueue.read { db in
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT * FROM routine
-                WHERE \(Self.routineComplete) AND start_day <= ? AND (finish_day IS NULL OR finish_day >= ?)
-                """, arguments: [day.description, day.description])
-            return try rows.compactMap { row -> RoutineOccurrence? in
-                let routine = try Self.decodeRoutine(row)
-                if let record = try Self.fetchRecord(db, routineID: routine.id, day: day), record.status != .empty {
-                    return RoutineOccurrence(routine: routine, version: record.version, day: day, record: record)
-                }
-                let deletedAt: Int64? = row["deleted_at"]
-                guard deletedAt == nil,
-                      let version = try Self.effectiveVersion(db, routineID: routine.id, day: day),
-                      try Self.isDue(db, version: version, day: day)
-                else { return nil }
-                let record = try Self.fetchRecord(db, routineID: routine.id, day: day)
-                return RoutineOccurrence(routine: routine, version: version, day: day, record: record)
+        try dbQueue.read { db in try Self.occurrences(db, on: day) }
+    }
+
+    static func occurrences(_ db: Database, on day: LogicalDay) throws -> [RoutineOccurrence] {
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT * FROM routine
+            WHERE \(routineComplete) AND start_day <= ? AND (finish_day IS NULL OR finish_day >= ?)
+            """, arguments: [day.description, day.description])
+        return try rows.compactMap { row -> RoutineOccurrence? in
+            let routine = try decodeRoutine(row)
+            // 하루 여러 번 하는 습관을 몇 번 한 날도 기록한 날이다.
+            if let record = try fetchRecord(db, routineID: routine.id, day: day), record.status != .empty || record.count > 0 {
+                return RoutineOccurrence(routine: routine, version: record.version, day: day, record: record)
             }
-            .sorted {
-                ($0.version.schedule.sortPosition, $0.routine.createdAt, $0.routine.id)
-                    < ($1.version.schedule.sortPosition, $1.routine.createdAt, $1.routine.id)
-            }
+            let deletedAt: Int64? = row["deleted_at"]
+            guard deletedAt == nil, !routine.isPaused(day),
+                  let version = try effectiveVersion(db, routineID: routine.id, day: day),
+                  try isDue(db, version: version, day: day)
+            else { return nil }
+            let record = try fetchRecord(db, routineID: routine.id, day: day)
+            return RoutineOccurrence(routine: routine, version: version, day: day, record: record)
+        }
+        .sorted {
+            ($0.version.schedule.sortPosition, $0.routine.createdAt, $0.routine.id)
+                < ($1.version.schedule.sortPosition, $1.routine.createdAt, $1.routine.id)
         }
     }
 
     /// 하루 기록을 정한다. 처음 기록할 때의 버전을 계속 유지한다.
+    /// - Parameter count: 빈칸으로 둘 때 남길 횟수(하루 여러 번 하는 습관의 되돌리기용). 달성이면 하루 횟수를 채운다.
     @discardableResult
-    public func setRoutineStatus(id: String, on day: LogicalDay? = nil, to status: RoutineStatus) throws -> RoutineRecord? {
+    public func setRoutineStatus(id: String, on day: LogicalDay? = nil, to status: RoutineStatus, count: Int? = nil) throws -> RoutineRecord? {
         let target = day ?? today()
         guard target <= today() else { throw DoloopError.futureDay }
         return try write { db, log in
-            let routine = try activeRoutine(db, id: id)
-            guard target >= routine.startDay else { throw DoloopError.beforeStart }
-            if let finish = routine.finishDay, target > finish { throw DoloopError.afterFinish }
-
-            let existing = try Self.fetchRecord(db, routineID: id, day: target)
-            if existing == nil, status == .empty { return nil }
-            let version: RoutineVersion
-            if let existing {
-                version = existing.version
-            } else {
-                guard let effective = try Self.effectiveVersion(db, routineID: id, day: target),
-                      try Self.isDue(db, version: effective, day: target)
-                else { throw DoloopError.notScheduled }
-                version = effective
-            }
+            let (existing, version) = try recordContext(db, id: id, day: target, creating: status != .empty || (count ?? 0) > 0)
+            guard let version else { return nil }
             // 쉼을 달성으로 바꾸는 경로도 주 n회 목표를 넘지 못한다.
-            if status == .done, existing?.status != .done, try !Self.isDue(db, version: version, day: target) {
+            if status == .done, existing?.status != .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
                 throw DoloopError.notScheduled
             }
-            let count = status == .done ? version.maxCountPerDay : 0
-            try log.apply(db, .routineRecord, id: "\(id):\(target)", fields: [
-                "routine_id": id.databaseValue,
-                "day": target.description.databaseValue,
-                // 상태, 횟수, 기록할 때의 습관 내용이 따로 합쳐져 모순되지 않도록 한 필드로 묶는다.
-                "outcome": "\(status.rawValue):\(count)|\(Self.encodeSnapshot(version))".databaseValue,
-                "memo": existing?.memo.fieldValue ?? .null,
-            ])
-            return try Self.fetchRecord(db, routineID: id, day: target)
+            let kept = status == .done ? version.maxCountPerDay : status == .empty ? min(max(count ?? 0, 0), version.maxCountPerDay - 1) : 0
+            return try writeRecord(db, log, id: id, day: target, status: status, count: kept, version: version, memo: existing?.memo)
         }
+    }
+
+    /// 하루 여러 번 하는 습관을 한 번 더 했다고 기록한다. 하루 횟수를 채우면 달성이 된다. 이미 달성했으면 그대로 둔다.
+    @discardableResult
+    public func addRoutineCount(id: String, on day: LogicalDay? = nil) throws -> RoutineRecord? {
+        let target = day ?? today()
+        guard target <= today() else { throw DoloopError.futureDay }
+        return try write { db, log in
+            let (existing, version) = try recordContext(db, id: id, day: target, creating: true)
+            guard let version else { return nil }
+            if let existing, existing.status == .done { return existing }
+            let count = (existing?.status == .empty ? existing?.count ?? 0 : 0) + 1
+            let status: RoutineStatus = count >= version.maxCountPerDay ? .done : .empty
+            if status == .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
+                throw DoloopError.notScheduled
+            }
+            return try writeRecord(db, log, id: id, day: target, status: status, count: status == .done ? version.maxCountPerDay : count, version: version, memo: existing?.memo)
+        }
+    }
+
+    /// 기록할 수 있는 날인지 보고, 그날의 기록과 기록에 고정할 버전을 돌려준다.
+    /// 기록이 없고 `creating`이 거짓이면 버전은 `nil`이다(쓸 것이 없다).
+    private func recordContext(_ db: Database, id: String, day: LogicalDay, creating: Bool) throws -> (RoutineRecord?, RoutineVersion?) {
+        let routine = try activeRoutine(db, id: id)
+        guard day >= routine.startDay else { throw DoloopError.beforeStart }
+        if let finish = routine.finishDay, day > finish { throw DoloopError.afterFinish }
+        let existing = try Self.fetchRecord(db, routineID: id, day: day)
+        if let existing { return (existing, existing.version) }
+        guard creating else { return (nil, nil) }
+        guard !routine.isPaused(day) else { throw DoloopError.notScheduled }
+        guard let effective = try Self.effectiveVersion(db, routineID: id, day: day),
+              try Self.isDue(db, version: effective, day: day)
+        else { throw DoloopError.notScheduled }
+        return (nil, effective)
+    }
+
+    private func writeRecord(
+        _ db: Database,
+        _ log: ChangeWriter,
+        id: String,
+        day: LogicalDay,
+        status: RoutineStatus,
+        count: Int,
+        version: RoutineVersion,
+        memo: String?
+    ) throws -> RoutineRecord? {
+        try log.apply(db, .routineRecord, id: "\(id):\(day)", fields: [
+            "routine_id": id.databaseValue,
+            "day": day.description.databaseValue,
+            // 상태, 횟수, 기록할 때의 습관 내용이 따로 합쳐져 모순되지 않도록 한 필드로 묶는다.
+            "outcome": "\(status.rawValue):\(count)|\(Self.encodeSnapshot(version))".databaseValue,
+            "memo": memo.fieldValue,
+        ])
+        return try Self.fetchRecord(db, routineID: id, day: day)
     }
 
     private func versionFields(_ draft: RoutineDraft, anchor: LogicalDay) throws -> [String: DatabaseValue] {
@@ -267,6 +360,8 @@ extension DoloopStore {
             "max_count_per_day": draft.maxCountPerDay.databaseValue,
             "mini_title": (draft.miniTitle ?? "").databaseValue,
             "max_title": (draft.maxTitle ?? "").databaseValue,
+            "group_id": (draft.groupID ?? "").databaseValue,
+            "modes": Self.modesValue(draft.modeIDs).databaseValue,
         ]
     }
 
@@ -279,7 +374,18 @@ extension DoloopStore {
             "max_count_per_day": version.maxCountPerDay.databaseValue,
             "mini_title": (version.miniTitle ?? "").databaseValue,
             "max_title": (version.maxTitle ?? "").databaseValue,
+            "group_id": (version.groupID ?? "").databaseValue,
+            "modes": modesValue(version.modeIDs).databaseValue,
         ]
+    }
+
+    /// 같은 모드 모음은 항상 같은 문자열이 되도록 정렬해서 잇는다.
+    static func modesValue(_ ids: Set<String>) -> String {
+        ids.sorted().joined(separator: ",")
+    }
+
+    static func decodeModes(_ text: String) -> Set<String> {
+        Set(text.split(separator: ",").map(String.init))
     }
 
     private static func repeatPlan(rule: RepeatRule, anchor: LogicalDay) -> String {
@@ -329,7 +435,7 @@ extension DoloopStore {
     }
 
     /// 다른 기기의 기록이 필드 일부만 도착한 행은 다 올 때까지 없는 것으로 본다.
-    private static let routineComplete = "start_day IS NOT NULL AND created_at IS NOT NULL"
+    static let routineComplete = "start_day IS NOT NULL AND created_at IS NOT NULL"
 
     private static func fetchVersion(_ db: Database, id: String) throws -> RoutineVersion {
         guard let routineID = try String.fetchOne(db, sql: "SELECT routine_id FROM routine_version WHERE id = ?", arguments: [id]),
@@ -339,13 +445,13 @@ extension DoloopStore {
     }
 
     /// 그날에 유효한 버전: `validAfter`가 그날보다 앞선 것 중 가장 나중 것.
-    private static func effectiveVersion(_ db: Database, routineID: String, day: LogicalDay) throws -> RoutineVersion? {
+    static func effectiveVersion(_ db: Database, routineID: String, day: LogicalDay) throws -> RoutineVersion? {
         try resolvedVersions(db, routineID: routineID).last { $0.validAfter < day }
     }
 
     /// 버전을 날짜순으로 접어서 비어 있는 필드를 앞 버전의 값으로 채운다.
     /// 값이 빈 문자열인 선택 필드는 지웠다는 뜻이다. 필수 값이 아직 도착하지 않은 버전은 건너뛴다.
-    private static func resolvedVersions(_ db: Database, routineID: String) throws -> [RoutineVersion] {
+    static func resolvedVersions(_ db: Database, routineID: String) throws -> [RoutineVersion] {
         let rows = try Row.fetchAll(db, sql: "SELECT * FROM routine_version WHERE routine_id = ? AND valid_after IS NOT NULL ORDER BY valid_after", arguments: [routineID])
         var title: String?
         var cue: String?
@@ -355,6 +461,7 @@ extension DoloopStore {
         var maxCount: Int?
         var miniTitle: String?
         var maxTitle: String?
+        var modes: Set<String> = []
         var result: [RoutineVersion] = []
         for row in rows {
             let rowTitle: String? = row["title"]
@@ -365,6 +472,8 @@ extension DoloopStore {
             let rowMini: String? = row["mini_title"]
             let rowMax: String? = row["max_title"]
             let rowSchedule: String? = row["schedule"]
+            let rowModes: String? = row["modes"]
+            if let rowModes { modes = decodeModes(rowModes) }
             title = rowTitle ?? title
             cue = rowCue ?? cue
             maxCount = rowMaxCount ?? maxCount
@@ -388,18 +497,22 @@ extension DoloopStore {
                 repeatAnchor: resolvedPlan.anchor,
                 maxCountPerDay: resolvedMaxCount,
                 miniTitle: miniTitle,
-                maxTitle: maxTitle
+                maxTitle: maxTitle,
+                modeIDs: modes
             ))
         }
         return result
     }
 
-    private static func fetchRecord(_ db: Database, routineID: String, day: LogicalDay) throws -> RoutineRecord? {
+    static func fetchRecord(_ db: Database, routineID: String, day: LogicalDay) throws -> RoutineRecord? {
         try Row.fetchOne(db, sql: "SELECT * FROM routine_record WHERE routine_id = ? AND day = ? AND outcome IS NOT NULL", arguments: [routineID, day.description])
             .map(decodeRecord)
     }
 
-    private static func isDue(_ db: Database, version: RoutineVersion, day: LogicalDay) throws -> Bool {
+    /// 그날 할 차례인가: 그날의 모드에 나오고 반복 규칙에 맞는 날.
+    /// 이미 기록이 있는 날은 나중에 모드를 바꿔도 이어서 기록하도록 `checkMode`를 끈다.
+    static func isDue(_ db: Database, version: RoutineVersion, day: LogicalDay, checkMode: Bool = true) throws -> Bool {
+        if checkMode, !version.appears(inMode: try modeID(db, on: day)) { return false }
         let others = try Int.fetchOne(db, sql: """
             SELECT COUNT(*) FROM routine_record
             WHERE routine_id = ? AND outcome LIKE 'done:%' AND day >= ? AND day <= ? AND day <> ?
@@ -407,13 +520,14 @@ extension DoloopStore {
         return version.repeatRule.occurs(on: day, anchor: version.repeatAnchor, completedOtherDaysThisWeek: others)
     }
 
-    private static func decodeRoutine(_ row: Row) throws -> Routine {
+    static func decodeRoutine(_ row: Row) throws -> Routine {
         Routine(
             id: row["id"],
             startDay: try row.day("start_day"),
             finishDay: try row.optionalDay("finish_day"),
             archivedAt: row.optionalDate("archived_at"),
-            createdAt: row.date("created_at")
+            createdAt: row.date("created_at"),
+            paused: (row["paused"] as String?).flatMap(Routine.decodePaused) ?? []
         )
     }
 
@@ -429,6 +543,8 @@ extension DoloopStore {
         let maxCountPerDay: Int
         let miniTitle: String?
         let maxTitle: String?
+        /// 모드가 생기기 전의 기록에는 없다.
+        let modes: [String]?
     }
 
     private static func encodeSnapshot(_ version: RoutineVersion) -> String {
@@ -443,7 +559,8 @@ extension DoloopStore {
             repeatPlan: repeatPlan(rule: version.repeatRule, anchor: version.repeatAnchor),
             maxCountPerDay: version.maxCountPerDay,
             miniTitle: version.miniTitle,
-            maxTitle: version.maxTitle
+            maxTitle: version.maxTitle,
+            modes: version.modeIDs.isEmpty ? nil : version.modeIDs.sorted()
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -482,11 +599,12 @@ extension DoloopStore {
             repeatAnchor: plan.anchor,
             maxCountPerDay: snapshot.maxCountPerDay,
             miniTitle: snapshot.miniTitle,
-            maxTitle: snapshot.maxTitle
+            maxTitle: snapshot.maxTitle,
+            modeIDs: Set(snapshot.modes ?? [])
         )
     }
 
-    private static func decodeRecord(_ row: Row) throws -> RoutineRecord {
+    static func decodeRecord(_ row: Row) throws -> RoutineRecord {
         let outcome: String = row["outcome"]
         let sections = outcome.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
         let parts = sections[0].split(separator: ":", omittingEmptySubsequences: false)
