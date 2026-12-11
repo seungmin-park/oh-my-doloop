@@ -3,7 +3,7 @@ import GRDB
 
 /// 휴지통에 들어가는 것.
 public enum TrashKind: String, CaseIterable, Hashable, Sendable {
-    case task, routine, list, folder, tag, mode, routineGroup
+    case task, routine, list, folder, tag, mode, routineGroup, timeBlock
 
     var table: String {
         switch self {
@@ -14,6 +14,7 @@ public enum TrashKind: String, CaseIterable, Hashable, Sendable {
         case .tag: "tag"
         case .mode: "mode"
         case .routineGroup: "routine_group"
+        case .timeBlock: "time_block"
         }
     }
 
@@ -26,13 +27,14 @@ public enum TrashKind: String, CaseIterable, Hashable, Sendable {
         case .tag: .tag
         case .mode: .mode
         case .routineGroup: .routineGroup
+        case .timeBlock: .timeBlock
         }
     }
 
     /// 이름이 든 열. 습관은 버전에서 읽는다.
     var nameColumn: String? {
         switch self {
-        case .task, .routineGroup: "title"
+        case .task, .routineGroup, .timeBlock: "title"
         case .routine: nil
         case .list, .folder, .tag, .mode: "name"
         }
@@ -109,7 +111,7 @@ extension DoloopStore {
         case .task: try restoreTask(id: id)
         case .routine: try restoreRoutine(id: id)
         case .mode: try restoreMode(id: id)
-        case .list, .folder, .tag, .routineGroup:
+        case .list, .folder, .tag, .routineGroup, .timeBlock:
             try write { db, log in
                 // 지운 사이 같은 이름의 태그를 만들었으면 둘로 갈라지지 않게 되살리지 않는다.
                 if kind == .tag, try Int.fetchOne(db, sql: """

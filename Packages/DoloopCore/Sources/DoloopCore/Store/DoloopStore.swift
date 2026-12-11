@@ -16,6 +16,10 @@ public enum DoloopError: Error, Equatable, Sendable {
     case pastDay
     /// 같은 이름이 이미 있다.
     case nameTaken
+    /// 그 시간에 다른 일정이 있다.
+    case slotTaken
+    /// 캘린더 시간표(7~23시) 밖이거나 길이가 맞지 않는다.
+    case outsideCalendar
     case notScheduled
     /// 습관에는 끝낸 날 기준 반복과 횟수 제한을 쓰지 않는다.
     case unsupportedRepeat

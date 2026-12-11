@@ -147,7 +147,7 @@ extension DoloopStore {
         switch (table, field) {
         case (.task, "schedule"), (.routineVersion, "schedule"):
             return Schedule(storageValue: text) != nil
-        case (.task, "repeat_rule"):
+        case (.task, "repeat_rule"), (.timeBlock, "repeat_rule"):
             return RepeatRule(storageValue: text) != nil
         case (.routineVersion, "repeat_plan"):
             return (try? decodeRepeatPlan(text)) != nil
@@ -155,6 +155,8 @@ extension DoloopStore {
             return isReadableOutcome(text)
         case (.reminder, "rule"):
             return ReminderRule(text) != nil
+        case (.timeBlock, "start"):
+            return WallTime(text) != nil
         case (.routine, "paused"):
             return Routine.decodePaused(text) != nil
         default:
