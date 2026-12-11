@@ -108,6 +108,8 @@ struct TrashTests {
         #expect(try store.routine(id: ended.id)?.finishDay == day("2026-11-10"))
         #expect(try store.routine(id: open.id)?.finishDay == nil)
         #expect(try store.routines(on: day("2026-11-23")).map(\.routine.id) == [open.id])
+        let prior = try store.dbQueue.read { db in try String.fetchOne(db, sql: "SELECT prior_finish_day FROM routine WHERE id = ?", arguments: [open.id]) }
+        #expect(prior == nil)
     }
 
     @Test("같은 이름의 태그가 새로 생겼으면 옛 태그를 되살리지 않는다")

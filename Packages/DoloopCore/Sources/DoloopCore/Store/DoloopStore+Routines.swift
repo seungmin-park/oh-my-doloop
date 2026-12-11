@@ -208,6 +208,8 @@ extension DoloopStore {
             }
             var fields: [String: DatabaseValue] = [
                 "finish_day": prior.map(\.description).fieldValue,
+                // 다 쓴 값은 비운다. 다음 삭제가 이 값을 다시 쓰지 않게 한다(예전 버전이 지워도 모름으로 읽는다).
+                "prior_finish_day": .null,
                 "deleted_at": .null,
                 "purged_at": .null,
             ]
