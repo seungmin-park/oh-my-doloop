@@ -72,6 +72,8 @@ struct MacRootView: View {
     @ViewBuilder private var content: some View {
         if model.place == .today {
             TodayView(model: model, onOpen: { model.selection = $0 }, onEdit: { editing = $0 })
+        } else if model.place == .calendar {
+            CalendarView(model: model, onOpenTask: { model.selection = .task($0) })
         } else {
             TaskListView(model: model, onOpen: { model.selection = .task($0) })
         }

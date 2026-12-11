@@ -17,6 +17,7 @@ enum ChangeEntity: String, CaseIterable {
     case mode
     case modeSchedule = "mode_schedule"
     case setting
+    case timeBlock = "time_block"
 }
 
 enum Schema {
@@ -41,6 +42,10 @@ enum Schema {
         }
         migrator.registerMigration("v5-trash") { db in
             try db.execute(sql: v5Trash)
+            try replayLog(db)
+        }
+        migrator.registerMigration("v6-calendar") { db in
+            try db.execute(sql: v6Calendar)
             try replayLog(db)
         }
         return migrator
@@ -186,6 +191,22 @@ enum Schema {
 
     -- 습관이 나오는 모드. 쉼표로 이은 모드 id이고, 빈 문자열이면 모든 모드에 나온다.
     ALTER TABLE routine_version ADD COLUMN modes TEXT;
+    """
+
+    /// 캘린더의 고정 일정(회사, 약속 같은 시간 블록). 빈 시간을 셀 때 뺀다.
+    private static let v6Calendar = """
+    CREATE TABLE time_block (
+        id TEXT PRIMARY KEY,
+        title TEXT CHECK (title IS NULL OR length(title) > 0),
+        -- 첫 날. 반복하면 반복의 기준일이다.
+        day TEXT CHECK (day IS NULL OR day GLOB \(dayPattern)),
+        -- 시작 시각 `HH:mm`.
+        start TEXT,
+        minutes INTEGER CHECK (minutes IS NULL OR (minutes >= 5 AND minutes <= 1440)),
+        repeat_rule TEXT,
+        deleted_at INTEGER,
+        purged_at INTEGER
+    ) STRICT;
     """
 
     /// 휴지통. 습관·목록·폴더·태그·모드·루틴 묶음에 영구 삭제 표시를, 습관에 되살리기용 값을 더한다.

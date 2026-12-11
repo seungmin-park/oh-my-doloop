@@ -19,17 +19,28 @@ struct PhoneRootView: View {
             TodayView(model: model, onOpen: open, onEdit: open, isCompact: true)
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay(alignment: .topLeading) {
-                    Button {
-                        path = [.inbox]
-                    } label: {
-                        Image(systemName: "sidebar.left")
-                            .font(.system(size: Theme.Icon.sidebar))
-                            .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
-                            .contentShape(Rectangle())
+                    HStack(spacing: 0) {
+                        Button {
+                            path = [.inbox]
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                                .font(.system(size: Theme.Icon.sidebar))
+                                .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("목록 보기")
+                        Button {
+                            path = [.calendar]
+                        } label: {
+                            Image(systemName: "calendar")
+                                .font(.system(size: Theme.Icon.sidebar))
+                                .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("캘린더")
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.Colors.textSecondary)
-                    .accessibilityLabel("목록 보기")
                 }
                 .overlay(alignment: .topTrailing) {
                     Button { showingSync = true } label: {
@@ -41,7 +52,14 @@ struct PhoneRootView: View {
                     .padding(.trailing, Theme.Space.s4)
                 }
                 .navigationDestination(for: Place.self) { place in
-                    PhonePlaces(model: model, start: place, onOpen: { detail = $0 })
+                    if place == .calendar {
+                        CalendarView(model: model, isCompact: true, onOpenTask: { model.selection = .task($0); detail = $0 })
+                            .navigationTitle("")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .onAppear { if model.place != .calendar { model.show(place: .calendar) } }
+                    } else {
+                        PhonePlaces(model: model, start: place, onOpen: { detail = $0 })
+                    }
                 }
                 .onChange(of: path) { _, now in
                     if now.isEmpty { model.show(place: .today) }

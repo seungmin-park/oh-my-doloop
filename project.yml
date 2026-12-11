@@ -64,6 +64,7 @@ targets:
       - App/Shared/TodayModel.swift
       - App/Shared/TodayModel+Tasks.swift
       - App/Shared/TodayModel+Routines.swift
+      - App/Shared/TodayModel+Calendar.swift
       - App/Shared/ItemForms.swift
       - App/Shared/Describe.swift
       - App/Shared/DeviceIdentity.swift

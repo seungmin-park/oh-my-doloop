@@ -62,3 +62,20 @@ enum Josa {
         return (scalar.value - 0xAC00) % 28 != 0
     }
 }
+
+enum DayText {
+    private static let weekdays = ["월", "화", "수", "목", "금", "토", "일"]
+
+    static func weekday(_ day: LogicalDay) -> String {
+        weekdays[day.weekday.rawValue - 1]
+    }
+
+    /// 11월 23일 월요일
+    static func long(_ day: LogicalDay) -> String {
+        "\(day.month)월 \(day.day)일 \(weekday(day))요일"
+    }
+
+    static func short(_ day: LogicalDay) -> String {
+        "\(day.month)월 \(day.day)일"
+    }
+}

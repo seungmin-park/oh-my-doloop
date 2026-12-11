@@ -452,3 +452,48 @@ struct TrashModelTests {
         #expect(model.trashItems.map(\.kind) == [.routine])
     }
 }
+
+@MainActor
+@Suite("캘린더")
+struct CalendarModelTests {
+    @Test("시간 안 정한 일을 놓고, 실행 취소하면 날짜 없는 일로 돌아간다")
+    func placeAndUndo() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let task = try model.store.createTask(TaskDraft(title: "기획서", weight: .heavy))
+        model.show(place: .calendar)
+        #expect(model.calendarPool.map(\.id) == [task.id])
+        model.place(taskID: task.id, on: day("2026-11-25"), at: WallTime("14:00")!)
+        #expect(model.calendarPool.isEmpty)
+        #expect(model.calendarDay(day("2026-11-25"))?.blocks.map(\.title) == ["기획서"])
+        model.undo()
+        #expect(try model.store.task(id: task.id)?.dueDay == nil)
+        #expect(model.calendarPool.map(\.id) == [task.id])
+
+        try model.store.createTimeBlock(TimeBlockDraft(title: "회의", day: day("2026-11-25"), start: WallTime("14:00")!, minutes: 60))
+        model.place(taskID: task.id, on: day("2026-11-25"), at: WallTime("14:00")!)
+        #expect(model.errorMessage == "그 시간에 다른 일정이 있습니다")
+    }
+
+    @Test("넘친 날을 알리고 가장 가벼운 일을 다음 날로 옮긴다")
+    func relieve() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        try model.store.createTimeBlock(TimeBlockDraft(title: "행사", day: day("2026-11-24"), start: WallTime("07:00")!, minutes: 930))
+        try model.store.createTask(TaskDraft(title: "보고서", dueDay: day("2026-11-24"), weight: .heavy))
+        model.show(place: .calendar)
+        #expect(model.firstOverDay?.day == day("2026-11-24"))
+        model.relieve(day("2026-11-24"))
+        #expect(model.firstOverDay == nil)
+        #expect(model.calendarDay(day("2026-11-25"))?.unplaced.map(\.task.title) == ["보고서"])
+        model.undo()
+        #expect(model.firstOverDay?.day == day("2026-11-24"))
+    }
+
+    @Test("월 보기는 그달 하루하루를 보여 준다")
+    func month() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        model.show(place: .calendar)
+        model.showCalendar(month: true)
+        #expect(model.calendarDays.count == 30)
+        #expect(model.calendarDays.first?.day == day("2026-11-01"))
+    }
+}

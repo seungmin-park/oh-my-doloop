@@ -30,13 +30,14 @@ extension TodayModel {
                 place = .inbox
                 placeTasks = try store.openTasks(inList: nil)
             }
-        case .completed, .trash:
+        case .completed, .trash, .calendar:
             placeTasks = []
         }
         doneTodayIDs = Set(try store.tasks(on: today).filter(\.isCompleted).map(\.task.id))
         completedTasks = place == .completed ? try store.completedTasks() : []
         trashTasks = place == .trash ? try store.deletedTasks() : []
         trashItems = place == .trash ? try store.trash() : []
+        if place == .calendar { try loadCalendar() } else { calendarDays = []; calendarPool = [] }
     }
 
     func show(place newPlace: Place) {
@@ -53,6 +54,7 @@ extension TodayModel {
         case .tag(let id): "#" + (tags.first { $0.id == id }?.name ?? "태그")
         case .completed: "완료"
         case .trash: "휴지통"
+        case .calendar: "캘린더"
         }
     }
 
@@ -458,6 +460,7 @@ extension TodayModel {
         case .tag: try store.deleteTag(id: item.entityID)
         case .mode: try store.deleteMode(id: item.entityID)
         case .routineGroup: try store.deleteRoutineGroup(id: item.entityID)
+        case .timeBlock: try store.deleteTimeBlock(id: item.entityID)
         }
     }
 

@@ -24,6 +24,8 @@ struct TrashTests {
         try store.deleteRoutine(id: routine.id)
         let other = try store.createTask(TaskDraft(title: "버릴 일"))
         try store.deleteTask(id: other.id)
+        let block = try store.createTimeBlock(TimeBlockDraft(title: "회의", day: day("2026-11-24"), start: WallTime("10:00")!, minutes: 60))
+        try store.deleteTimeBlock(id: block.id)
 
         let trash = try store.trash()
         #expect(Set(trash.map(\.kind)) == Set(TrashKind.allCases))
