@@ -472,6 +472,8 @@ final class TodayModel {
         case .unsupportedRepeat: "습관에는 쓸 수 없는 반복입니다"
         case .pastDay: "지난 날의 모드는 바꿀 수 없습니다"
         case .nameTaken: "같은 이름이 이미 있어 되살리지 않았습니다"
+        case .slotTaken: "그 시간에 다른 일정이 있습니다"
+        case .outsideCalendar: "7시부터 23시 사이에만 놓을 수 있습니다"
         default: "저장하지 못했습니다: \(error.localizedDescription)"
         }
     }

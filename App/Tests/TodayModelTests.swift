@@ -468,6 +468,10 @@ struct CalendarModelTests {
         model.undo()
         #expect(try model.store.task(id: task.id)?.dueDay == nil)
         #expect(model.calendarPool.map(\.id) == [task.id])
+
+        try model.store.createTimeBlock(TimeBlockDraft(title: "회의", day: day("2026-11-25"), start: WallTime("14:00")!, minutes: 60))
+        model.place(taskID: task.id, on: day("2026-11-25"), at: WallTime("14:00")!)
+        #expect(model.errorMessage == "그 시간에 다른 일정이 있습니다")
     }
 
     @Test("넘친 날을 알리고 가장 가벼운 일을 다음 날로 옮긴다")

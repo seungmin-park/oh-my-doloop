@@ -63,10 +63,13 @@ struct CalendarTests {
         let store = try makeStore()
         let task = try store.createTask(TaskDraft(title: "운동", dueDay: day("2026-11-23"), repeatRule: try RepeatRule(.everyWeeks(1, on: [.monday]))))
         #expect(throws: DoloopError.notScheduled) { try store.placeTask(id: task.id, on: day("2026-11-24"), at: time("19:00")) }
-        try store.placeTask(id: task.id, on: day("2026-11-30"), at: time("19:00"))
+        // 다음 회차(12-07)에 고정 일정이 있으면 그 시각에는 놓지 않는다.
+        try store.createTimeBlock(TimeBlockDraft(title: "회식", day: day("2026-12-07"), start: time("18:30"), minutes: 120))
+        #expect(throws: DoloopError.slotTaken) { try store.placeTask(id: task.id, on: day("2026-11-30"), at: time("19:30")) }
+        try store.placeTask(id: task.id, on: day("2026-11-30"), at: time("21:00"))
         let updated = try #require(try store.task(id: task.id))
         #expect(updated.dueDay == day("2026-11-23"))
-        #expect(updated.schedule == .time(time("19:00")))
+        #expect(updated.schedule == .time(time("21:00")))
     }
 
     @Test("고정 일정은 고치고 휴지통으로 지웠다 되살린다")

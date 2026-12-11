@@ -138,7 +138,7 @@ extension DoloopStore {
     // MARK: 할 일 놓기
 
     /// 할 일을 그날 그 시각에 놓는다. 다른 블록과 겹치거나 시간표 밖이면 놓지 않는다.
-    /// 반복하는 일은 날짜를 옮기지 않고, 예정된 날 안에서 시각만 정한다.
+    /// 반복하는 일은 날짜를 옮기지 않고, 예정된 날 안에서 시각만 정한다. 시각은 모든 회차에 적용되므로 앞으로 8주의 회차를 함께 본다.
     /// - Returns: 놓기 전의 마감일과 시간. 실행 취소에 쓴다.
     @discardableResult
     public func placeTask(id: String, on day: LogicalDay, at time: WallTime) throws -> (dueDay: LogicalDay?, schedule: Schedule) {
@@ -150,13 +150,21 @@ extension DoloopStore {
         if task.repeatRule != nil, try !self.tasks(on: day).contains(where: { $0.task.id == id }) {
             throw DoloopError.notScheduled
         }
-        let calendar = try calendarDay(day)
-        let others = calendar.blocks.filter { block in
-            if case .task(let occurrence) = block.kind { return occurrence.task.id != id }
-            return true
+        var checked = [day]
+        if task.repeatRule != nil {
+            for offset in 1..<(7 * 8) {
+                let other = day.adding(days: offset)
+                if try self.tasks(on: other).contains(where: { $0.task.id == id }) { checked.append(other) }
+            }
         }
-        guard !others.contains(where: { $0.overlaps(start: time.minuteOfDay, minutes: length) }) else {
-            throw DoloopError.slotTaken
+        for other in checked {
+            let blocks = try calendarDay(other).blocks.filter { block in
+                if case .task(let occurrence) = block.kind { return occurrence.task.id != id }
+                return true
+            }
+            guard !blocks.contains(where: { $0.overlaps(start: time.minuteOfDay, minutes: length) }) else {
+                throw DoloopError.slotTaken
+            }
         }
         var patch = TaskPatch(schedule: .time(time))
         if task.repeatRule == nil { patch.dueDay = .some(day) }
