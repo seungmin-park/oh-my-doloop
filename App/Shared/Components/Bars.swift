@@ -43,23 +43,6 @@ struct WeekStrip: View {
     }
 }
 
-enum DayText {
-    private static let weekdays = ["월", "화", "수", "목", "금", "토", "일"]
-
-    static func weekday(_ day: LogicalDay) -> String {
-        weekdays[day.weekday.rawValue - 1]
-    }
-
-    /// 11월 23일 월요일
-    static func long(_ day: LogicalDay) -> String {
-        "\(day.month)월 \(day.day)일 \(weekday(day))요일"
-    }
-
-    static func short(_ day: LogicalDay) -> String {
-        "\(day.month)월 \(day.day)일"
-    }
-}
-
 /// 입력창. Enter로 더하고, `~`로 시작하면 습관이 된다.
 struct QuickAddField: View {
     var prompt = "할 일 추가, 습관은 ~로 시작"

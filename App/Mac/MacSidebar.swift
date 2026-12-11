@@ -40,6 +40,7 @@ struct MacSidebar: View {
     var body: some View {
         List {
             row(.today, icon: "sun.max", title: "오늘", count: model.place == .today ? model.openCount : nil)
+            row(.calendar, icon: "calendar", title: "캘린더", count: nil)
             row(.inbox, icon: "tray", title: "수집함", count: model.listCounts[""])
                 .dropDestination(for: String.self) { items, _ in drop(items, toList: nil) }
 

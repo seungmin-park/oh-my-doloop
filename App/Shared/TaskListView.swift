@@ -35,7 +35,7 @@ struct TaskListView: View {
     private var canAdd: Bool {
         switch model.place {
         case .inbox, .list, .tag: true
-        case .today, .completed, .trash: false
+        case .today, .completed, .trash, .calendar: false
         }
     }
 
@@ -62,7 +62,7 @@ struct TaskListView: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.Colors.statusMissed)
                 }
-            case .today, .completed:
+            case .today, .completed, .calendar:
                 EmptyView()
             }
         }
@@ -153,6 +153,7 @@ struct TaskListView: View {
         case .tag: "태그"
         case .mode: "모드"
         case .routineGroup: "루틴 묶음"
+        case .timeBlock: "고정 일정"
         }
     }
 

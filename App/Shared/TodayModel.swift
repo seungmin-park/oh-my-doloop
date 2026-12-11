@@ -48,6 +48,8 @@ enum Place: Hashable {
     case tag(String)
     case completed
     case trash
+    /// 주·월 시간표.
+    case calendar
 }
 
 /// 하루 줄기의 시간대 묶음. 시간을 정하지 않은 항목은 `anytime`.
@@ -138,6 +140,14 @@ final class TodayModel {
     /// 다시 읽을 때마다 늘어난다. 저장소에서 바로 읽는 상세 칸이 이 값을 보고 다시 그린다.
     private(set) var revision = 0
 
+    // 캘린더
+    /// 캘린더에서 보는 날. 주 보기는 이 날이 든 주를, 월 보기는 이 날이 든 달을, iPhone은 이 날 하루를 보여 준다.
+    var calendarFocus: LogicalDay
+    var calendarIsMonth = false
+    var calendarDays: [CalendarDay] = []
+    /// 시간을 안 정한 일: 날짜 없는 일과 보는 기간의 시각 없는 일. 반복하는 일은 날짜를 옮길 수 없어 뺀다.
+    var calendarPool: [CalendarPoolItem] = []
+
     private let clock: () -> Date
     private let calendar: Calendar
     /// 이미 되돌린 동작. 알림 띠와 ⌘Z로 같은 동작을 두 번 되돌리지 않게 한다.
@@ -151,6 +161,7 @@ final class TodayModel {
         let current = store.today()
         today = current
         day = current
+        calendarFocus = current
         reload()
     }
 

@@ -158,6 +158,10 @@ enum Theme {
         static let widthPeriod: CGFloat = 40
         static let widthWeek: CGFloat = 300
         static let widthSpine: CGFloat = 2
+        static let calendarSlot: CGFloat = 16
+        static let calendarSlotPhone: CGFloat = 24
+        static let widthCalendarGutter: CGFloat = 40
+        static let widthCalendarPool: CGFloat = 176
 
         static let widthForm: CGFloat = 520
         static let widthFormLabel: CGFloat = 80
