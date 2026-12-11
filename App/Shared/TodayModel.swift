@@ -114,6 +114,8 @@ final class TodayModel {
     var placeTasks: [DoloopTask] = []
     var completedTasks: [TaskOccurrence] = []
     var trashTasks: [DoloopTask] = []
+    /// 휴지통 화면의 항목: 할 일, 습관, 목록, 폴더, 태그, 모드, 루틴 묶음.
+    var trashItems: [TrashItem] = []
     /// 오늘 끝낸 할 일 id. 목록 화면의 체크 표시에 쓴다.
     var doneTodayIDs: Set<String> = []
     /// 할 일 id마다 붙은 태그 id.
@@ -360,7 +362,7 @@ final class TodayModel {
         } toast: {
             Toast(message: "\(Josa.eulReul(item.title)) 지웠습니다") { [store] in
                 switch id {
-                case .routine: if let previous { try store.restoreRoutine(previous) }
+                case .routine: if let previous { try store.restoreRoutine(id: previous.id) }
                 case .task(let taskID): try store.restoreTask(id: taskID)
                 }
             }

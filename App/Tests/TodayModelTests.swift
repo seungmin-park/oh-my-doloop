@@ -374,3 +374,67 @@ struct RoutinePlanModelTests {
         #expect(model.items.count == 1)
     }
 }
+
+@MainActor
+@Suite("휴지통과 실행 취소")
+struct TrashModelTests {
+    @Test("목록·태그·모드·묶음을 지우면 실행 취소로 되돌릴 수 있다")
+    func deleteUndo() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let list = try #require(model.createList("회사"))
+        model.addTask("보고서")
+        let tag = try model.store.createTag(name: "급함")
+        model.createMode("여행")
+        model.createRoutineGroup("아침")
+        model.reload()
+
+        model.deleteList(list.id)
+        #expect(model.lists.isEmpty)
+        model.undo()
+        #expect(model.lists.map(\.id) == [list.id])
+        #expect(try model.store.openTasks(inList: list.id).map(\.title) == ["보고서"])
+
+        model.deleteTag(tag.id)
+        model.undo()
+        #expect(model.tags.map(\.id) == [tag.id])
+
+        let mode = try #require(model.modes.first)
+        model.deleteMode(mode.id)
+        #expect(model.modes.isEmpty)
+        model.undo()
+        #expect(model.modes.map(\.id) == [mode.id])
+
+        let group = try #require(model.routineGroups.first)
+        model.deleteRoutineGroup(group.id)
+        model.undo()
+        #expect(model.routineGroups.map(\.id) == [group.id])
+    }
+
+    @Test("휴지통에서 되살리고, 영구 삭제와 비우기도 실행 취소한다")
+    func trashScreen() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let list = try #require(model.createList("옛 목록"))
+        model.deleteList(list.id)
+        model.add("~요가")
+        guard case .routine(let routineID) = model.selection else { Issue.record("습관 없음"); return }
+        model.delete(.routine(routineID))
+        model.show(place: .trash)
+        #expect(Set(model.trashItems.map(\.kind)) == [.list, .routine])
+
+        let routineItem = try #require(model.trashItems.first { $0.kind == .routine })
+        model.purge(routineItem)
+        #expect(model.trashItems.map(\.kind) == [.list])
+        model.undo()
+        #expect(model.trashItems.count == 2)
+
+        model.emptyTrash()
+        #expect(model.trashItems.isEmpty)
+        model.undo()
+        #expect(model.trashItems.count == 2)
+
+        let listItem = try #require(model.trashItems.first { $0.kind == .list })
+        model.restoreFromTrash(listItem)
+        #expect(model.lists.map(\.id) == [list.id])
+        #expect(model.trashItems.map(\.kind) == [.routine])
+    }
+}

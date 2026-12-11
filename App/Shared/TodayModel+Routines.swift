@@ -99,10 +99,16 @@ extension TodayModel {
         tick()
         guard start <= end else { return }
         let days = stride(from: 0, through: end.days(since: start), by: 1).map { start.adding(days: $0) }
+        let previous = Dictionary(uniqueKeysWithValues: ((try? store.modeSchedule(from: start, through: end)) ?? []).map { ($0.day, $0.modeID) })
         perform {
             try store.setMode(modeID, on: days)
         } toast: {
-            Toast(message: modeID == nil ? "예약을 지웠습니다" : "모드를 예약했습니다", undo: nil)
+            Toast(message: modeID == nil ? "예약을 지웠습니다" : "모드를 예약했습니다") { [store] in
+                // 날마다 앞의 모드로 돌린다. 예약이 없던 날은 기본 모드로.
+                for (mode, group) in Dictionary(grouping: days, by: { previous[$0] }) {
+                    try store.setMode(mode, on: group)
+                }
+            }
         }
     }
 
@@ -138,10 +144,8 @@ extension TodayModel {
 
     func deleteMode(_ id: String) {
         guard let mode = modes.first(where: { $0.id == id }) else { return }
-        perform {
-            try store.deleteMode(id: id)
-        } toast: {
-            Toast(message: "\(Josa.eulReul(mode.name)) 지웠습니다. 오늘부터 이 모드를 예약한 날은 기본 모드입니다", undo: nil)
+        moveToTrash(.mode, id: id, message: "\(Josa.eulReul(mode.name)) 휴지통으로 옮겼습니다. 오늘부터 이 모드를 예약한 날은 기본 모드입니다") {
+            try $0.deleteMode(id: id)
         }
     }
 
@@ -169,10 +173,8 @@ extension TodayModel {
 
     func deleteRoutineGroup(_ id: String) {
         guard let group = routineGroups.first(where: { $0.id == id }) else { return }
-        perform {
-            try store.deleteRoutineGroup(id: id)
-        } toast: {
-            Toast(message: "\(Josa.eulReul(group.title)) 지웠습니다. 습관은 그대로 남습니다", undo: nil)
+        moveToTrash(.routineGroup, id: id, message: "\(Josa.eulReul(group.title)) 휴지통으로 옮겼습니다. 습관은 그대로 남습니다") {
+            try $0.deleteRoutineGroup(id: id)
         }
     }
 

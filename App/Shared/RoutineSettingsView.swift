@@ -222,10 +222,10 @@ struct RoutineSettingsView: View {
     /// 이 모드에만 나오는 습관은 지운 뒤 나올 날이 없어진다. 지우기 전에 그 습관을 알린다.
     private func deleteMessage(_ mode: Mode) -> String {
         let habits = model.habitsOnly(inMode: mode.id)
-        let base = "오늘부터 이 모드를 예약한 날은 기본 모드가 됩니다. 지우면 되돌릴 수 없습니다."
+        let base = "오늘부터 이 모드를 예약한 날은 기본 모드가 됩니다. 휴지통에서 \(DoloopStore.trashRetentionDays)일 안에 되살릴 수 있습니다."
         guard !habits.isEmpty else { return base }
         let names = habits.prefix(3).joined(separator: ", ") + (habits.count > 3 ? " 외" : "")
-        return "이 모드에만 나오는 습관이 \(habits.count)개 있습니다(\(names)). 지우면 이 습관들은 더 나오지 않습니다. 계속 쓰려면 먼저 습관 편집에서 모드를 바꾸세요.\n\n" + base
+        return "이 모드에만 나오는 습관이 \(habits.count)개 있습니다(\(names)). 지우면 이 습관들은 모드를 되살릴 때까지 나오지 않습니다. 계속 쓰려면 먼저 습관 편집에서 모드를 바꾸세요.\n\n" + base
     }
 
     private func rename() {

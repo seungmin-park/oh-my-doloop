@@ -174,23 +174,15 @@ extension DoloopStore {
         }
     }
 
-    /// 휴지통을 비운다.
-    public func emptyTrash() throws {
-        try write { db, log in
-            for id in try String.fetchAll(db, sql: "SELECT id FROM task WHERE deleted_at IS NOT NULL AND purged_at IS NULL") {
-                try Self.purge(db, log, id: id)
-            }
-        }
-    }
-
-    /// 휴지통에 있는 일. 최근에 지운 것부터.
+    /// 휴지통에 있는 일. 지운 지 30일이 지난 일은 빠진다. 최근에 지운 것부터.
     public func deletedTasks() throws -> [DoloopTask] {
-        try dbQueue.read { db in
+        let cutoff = trashCutoff
+        return try dbQueue.read { db in
             try Row.fetchAll(db, sql: """
-                SELECT * FROM task WHERE deleted_at IS NOT NULL AND purged_at IS NULL AND \(Self.taskComplete)
+                SELECT * FROM task WHERE deleted_at IS NOT NULL AND deleted_at >= ? AND purged_at IS NULL AND \(Self.taskComplete)
                   AND NOT EXISTS (SELECT 1 FROM task p WHERE p.id = task.parent_id AND p.deleted_at IS NOT NULL)
                 ORDER BY deleted_at DESC, id
-                """).map(Self.decodeTask)
+                """, arguments: [cutoff]).map(Self.decodeTask)
         }
     }
 
