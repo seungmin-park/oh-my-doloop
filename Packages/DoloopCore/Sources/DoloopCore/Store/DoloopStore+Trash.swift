@@ -111,6 +111,12 @@ extension DoloopStore {
         case .mode: try restoreMode(id: id)
         case .list, .folder, .tag, .routineGroup:
             try write { db, log in
+                // 지운 사이 같은 이름의 태그를 만들었으면 둘로 갈라지지 않게 되살리지 않는다.
+                if kind == .tag, try Int.fetchOne(db, sql: """
+                    SELECT 1 FROM tag WHERE deleted_at IS NULL AND id <> ? AND name = (SELECT name FROM tag WHERE id = ?)
+                    """, arguments: [id, id]) != nil {
+                    throw DoloopError.nameTaken
+                }
                 try log.apply(db, kind.entity, id: id, fields: ["deleted_at": .null, "purged_at": .null])
             }
         }
@@ -139,11 +145,13 @@ extension DoloopStore {
 
     /// 영구 삭제. 휴지통에서도 빼고, 변경 기록은 남긴다. 실행 취소는 `unpurge`로 한다.
     public func purge(_ kind: TrashKind, id: String) throws {
-        if kind == .task { return try purgeTask(id: id) }
-        try write { db, log in
-            guard try Int64.fetchOne(db, sql: "SELECT deleted_at FROM \(kind.table) WHERE id = ?", arguments: [id]) != nil else { return }
-            try log.apply(db, kind.entity, id: id, fields: ["purged_at": log.now.databaseValue])
-        }
+        try write { db, log in try Self.purge(db, log, kind: kind, id: id) }
+    }
+
+    private static func purge(_ db: Database, _ log: ChangeWriter, kind: TrashKind, id: String) throws {
+        guard try Int64.fetchOne(db, sql: "SELECT deleted_at FROM \(kind.table) WHERE id = ?", arguments: [id]) != nil else { return }
+        if kind == .task { return try purgeTask(db, log, id: id) }
+        try log.apply(db, kind.entity, id: id, fields: ["purged_at": log.now.databaseValue])
     }
 
     /// 영구 삭제를 되돌려 휴지통으로 돌려놓는다. 실행 취소에 쓴다.
@@ -161,11 +169,15 @@ extension DoloopStore {
         }
     }
 
-    /// 휴지통을 비운다. 실행 취소할 수 있도록 비운 것을 돌려준다.
+    /// 휴지통을 비운다. 한 번에 모두 비우거나 하나도 비우지 않는다. 실행 취소할 수 있도록 비운 것을 돌려준다.
     @discardableResult
     public func emptyTrash() throws -> [TrashItem] {
-        let items = try trash()
-        for item in items { try purge(item.kind, id: item.entityID) }
-        return items
+        let cutoff = trashCutoff
+        return try write { db, log in
+            var items: [TrashItem] = []
+            for kind in TrashKind.allCases { items += try Self.trashItems(db, kind: kind, cutoff: cutoff) }
+            for item in items { try Self.purge(db, log, kind: item.kind, id: item.entityID) }
+            return items
+        }
     }
 }

@@ -410,6 +410,20 @@ struct TrashModelTests {
         #expect(model.routineGroups.map(\.id) == [group.id])
     }
 
+    @Test("모드 예약을 실행 취소하면 날마다 앞의 모드로 돌아간다")
+    func scheduleUndo() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let travel = try model.store.createMode(name: "여행")
+        let home = try model.store.createMode(name: "집")
+        try model.store.setMode(travel.id, on: [day("2026-11-25")])
+        model.reload()
+        let before = try model.store.modeSchedule(from: day("2026-11-24"), through: day("2026-11-26"))
+        model.scheduleMode(home.id, from: day("2026-11-24"), through: day("2026-11-26"))
+        #expect(try model.store.modeSchedule(from: day("2026-11-24"), through: day("2026-11-26")).map(\.modeID) == [home.id, home.id, home.id])
+        model.undo()
+        #expect(try model.store.modeSchedule(from: day("2026-11-24"), through: day("2026-11-26")) == before)
+    }
+
     @Test("휴지통에서 되살리고, 영구 삭제와 비우기도 실행 취소한다")
     func trashScreen() throws {
         let model = try makeModel(Clock("2026-11-23 10:00"))

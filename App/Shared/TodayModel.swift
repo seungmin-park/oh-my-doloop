@@ -460,6 +460,7 @@ final class TodayModel {
         case .repeatNeverOccurs: "이 반복은 오는 날이 없습니다"
         case .unsupportedRepeat: "습관에는 쓸 수 없는 반복입니다"
         case .pastDay: "지난 날의 모드는 바꿀 수 없습니다"
+        case .nameTaken: "같은 이름이 이미 있어 되살리지 않았습니다"
         default: "저장하지 못했습니다: \(error.localizedDescription)"
         }
     }

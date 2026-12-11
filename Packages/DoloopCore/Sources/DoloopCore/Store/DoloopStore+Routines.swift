@@ -192,7 +192,15 @@ extension DoloopStore {
             guard deletedAt != nil else { return }
             let routine = try Self.decodeRoutine(row)
             let priorText: String? = row["prior_finish_day"]
-            let prior = priorText.flatMap { LogicalDay($0) }
+            let prior: LogicalDay?
+            if let priorText {
+                prior = LogicalDay(priorText)
+            } else {
+                // 휴지통이 생기기 전에 지운 습관이라 지우기 전의 끝나는 날을 모른다.
+                // 끝나는 날이 지운 전날보다 앞이면 원래 끝나는 날로 보고, 아니면 끝나는 날이 없었던 것으로 본다.
+                let deletedDay = LogicalDay(date: row.date("deleted_at"), timeZone: timeZone())
+                prior = routine.finishDay.flatMap { $0 < deletedDay.adding(days: -1) ? $0 : nil }
+            }
             var paused = routine.paused
             if let finish = routine.finishDay, prior.map({ $0 > finish }) ?? true {
                 let gapEnd = min(today.adding(days: -1), prior ?? today)

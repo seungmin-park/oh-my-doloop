@@ -89,6 +89,37 @@ struct TrashTests {
         #expect(try store.mode(on: day("2026-11-25"))?.id == travel.id)
     }
 
+    @Test("휴지통이 생기기 전에 지운 습관도 원래 끝나는 날을 지킨다")
+    func legacyRoutine() throws {
+        let clock = TestClock("2026-11-20 10:00")
+        let store = try makeStore(clock: clock)
+        let ended = try store.createRoutine(RoutineDraft(title: "끝난 습관", repeatRule: try daily()), startDay: day("2026-11-01"))
+        let open = try store.createRoutine(RoutineDraft(title: "계속 습관", repeatRule: try daily()), startDay: day("2026-11-01"))
+        try store.deleteRoutine(id: ended.id)
+        try store.deleteRoutine(id: open.id)
+        // 예전 버전처럼 지우기 전의 끝나는 날이 없고, 끝난 습관은 11-10에 끝나 있었다.
+        try store.dbQueue.write { db in
+            try db.execute(sql: "UPDATE routine SET prior_finish_day = NULL")
+            try db.execute(sql: "UPDATE routine SET finish_day = '2026-11-10' WHERE id = ?", arguments: [ended.id])
+        }
+        clock.set("2026-11-23 17:40")
+        try store.restore(.routine, id: ended.id)
+        try store.restore(.routine, id: open.id)
+        #expect(try store.routine(id: ended.id)?.finishDay == day("2026-11-10"))
+        #expect(try store.routine(id: open.id)?.finishDay == nil)
+        #expect(try store.routines(on: day("2026-11-23")).map(\.routine.id) == [open.id])
+    }
+
+    @Test("같은 이름의 태그가 새로 생겼으면 옛 태그를 되살리지 않는다")
+    func tagNameTaken() throws {
+        let store = try makeStore()
+        let old = try store.createTag(name: "급함")
+        try store.deleteTag(id: old.id)
+        _ = try store.createTag(name: "급함")
+        #expect(throws: DoloopError.nameTaken) { try store.restore(.tag, id: old.id) }
+        #expect(try store.tags().count == 1)
+    }
+
     @Test("영구 삭제와 휴지통 비우기는 실행 취소로 휴지통에 돌아온다")
     func purgeAndUndo() throws {
         let store = try makeStore()
