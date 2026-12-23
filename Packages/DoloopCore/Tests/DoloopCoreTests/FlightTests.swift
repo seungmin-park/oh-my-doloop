@@ -295,6 +295,28 @@ struct FlightTests {
         #expect(progress.pausedSeconds == 600)
     }
 
+    @Test("한쪽은 달성, 다른 쪽은 나중에 건너뛰기로 착륙해도 습관의 달성이 남는다")
+    func mergeOutcomes() throws {
+        let (clockA, clockB) = (TestClock("2026-11-23 10:00"), TestClock("2026-11-23 10:00"))
+        let a = try makeStore(device: "mac", clock: clockA)
+        let b = try makeStore(device: "iphone", clock: clockB)
+        let routine = try a.createRoutine(RoutineDraft(title: "읽기", repeatRule: try daily()), startDay: day("2026-11-20")).id
+        var plan = jeju
+        plan.links = [FlightLink(.routine, id: routine)]
+        let id = try a.takeOff(plan).id
+        try exchange(a, b, 1)
+        clockA.set("2026-11-23 10:50")
+        try a.landFlight(id: id, .done, done: Set(plan.links))
+        clockB.set("2026-11-23 10:55")
+        try b.landFlight(id: id, .skipped)
+        #expect(try b.record(ofRoutine: routine, on: day("2026-11-23"))?.status == .skipped)
+        try exchange(a, b, 2)
+        for store in [a, b] {
+            #expect(try store.flight(id: id)?.progress(at: at("12:00")).phase == .landed(.done))
+            #expect(try store.record(ofRoutine: routine, on: day("2026-11-23"))?.status == .done)
+        }
+    }
+
     @Test("한쪽에서 정지한 비행을 다른 쪽에서 착륙하면 거리는 전부, 시간은 정지를 빼고 센다")
     func mergePauseAndLand() throws {
         let (clockA, clockB) = (TestClock("2026-11-23 10:00"), TestClock("2026-11-23 10:00"))

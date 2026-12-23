@@ -69,7 +69,7 @@ extension DoloopStore {
     }
 
     /// 도착한 비행을 달성이나 건너뛰기로 끝내고, 연결한 항목을 이륙한 날에 함께 기록한다.
-    /// 달성이면 `done`의 습관은 한 번 한 것으로, 할 일은 끝낸 것으로 남긴다. 건너뛰기면 빈 습관만 건너뜀으로 남긴다.
+    /// 달성이면 `done`의 습관은 한 번 한 것으로, 할 일은 끝낸 것으로 남긴다. 건너뛰기면 기록이 없는 습관만 건너뜀으로 남긴다.
     /// - Returns: 끝난 비행과 기록하지 못한 연결. 비행 중에 지웠거나 그날 할 일이 아니게 된 항목이다.
     @discardableResult
     public func landFlight(id: String, _ outcome: FlightOutcome, done: Set<FlightLink> = []) throws -> (flight: Flight, missed: [FlightLink]) {
@@ -78,7 +78,7 @@ extension DoloopStore {
             var missed: [FlightLink] = []
             for link in flight.links where outcome == .skipped || done.contains(link) {
                 do {
-                    try recordLink(db, log, link, outcome: outcome, day: flight.day)
+                    try recordLink(db, log, link, outcome: outcome, of: flight)
                 } catch let error as DoloopError where [.notFound, .deleted, .notScheduled, .beforeStart, .afterFinish].contains(error) {
                     missed.append(link)
                 }
@@ -87,7 +87,8 @@ extension DoloopStore {
         }
     }
 
-    private func recordLink(_ db: Database, _ log: ChangeWriter, _ link: FlightLink, outcome: FlightOutcome, day: LogicalDay) throws {
+    private func recordLink(_ db: Database, _ log: ChangeWriter, _ link: FlightLink, outcome: FlightOutcome, of flight: Flight) throws {
+        let day = flight.day
         switch link.owner {
         case .task:
             if outcome == .done { try completeTask(db, log, id: link.ownerID, day: day) }
@@ -97,8 +98,10 @@ extension DoloopStore {
             guard existing == nil || existing?.status == .empty else { return }
             if outcome == .done {
                 _ = try addRoutineCount(db, log, id: link.ownerID, day: day)
-            } else if (existing?.count ?? 0) == 0 {
-                _ = try setRoutineStatus(db, log, id: link.ownerID, day: day, to: .skipped)
+            } else {
+                // 다른 기기에서 같은 비행을 달성으로 착륙했으면 그 달성이 남도록, 이륙할 때 적은 것처럼 앞당겨 남긴다.
+                let early = log.backdated(to: flight.events[0].recordedAt)
+                _ = try setRoutineStatus(db, early, id: link.ownerID, day: day, to: .skipped)
             }
         }
     }

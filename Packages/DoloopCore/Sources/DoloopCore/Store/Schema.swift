@@ -86,7 +86,10 @@ enum Schema {
         for (key, entry) in latest.sorted(by: { ($0.key.entity, $0.key.entityID, $0.key.field) < ($1.key.entity, $1.key.entityID, $1.key.field) }) {
             guard key.field != "id", let entity = ChangeEntity(rawValue: key.entity) else { continue }
             let table = entity.rawValue
-            if columns[table] == nil { columns[table] = Set(try db.columns(in: table).map(\.name)) }
+            if columns[table] == nil {
+                // 새 버전의 기기에서 받은 기록은 이 단계에 아직 없는 표를 가리킬 수 있다. 그 표를 만드는 단계에서 다시 채운다.
+                columns[table] = try db.tableExists(table) ? Set(db.columns(in: table).map(\.name)) : []
+            }
             guard columns[table]?.contains(key.field) == true,
                   DoloopStore.isReadable(table: entity, field: key.field, value: entry.value)
             else { continue }
