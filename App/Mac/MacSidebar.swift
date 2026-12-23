@@ -129,7 +129,8 @@ struct MacSidebar: View {
                 }
             }
         } icon: {
-            Image(systemName: icon).foregroundStyle(tint ?? Theme.Colors.textSecondary)
+            // 고른 줄에서는 시스템이 글자와 함께 밝게 바꾼다.
+            Image(systemName: icon).foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
         }
         .tag(place)
         .accessibilityElement(children: .combine)

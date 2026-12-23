@@ -20,7 +20,7 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     # 아이콘은 scripts/make-icon.swift로 그린다.
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    # 시스템 부품(사이드바에서 고른 줄 등)이 쓰는 강조색. Theme.Colors.accent와 같은 값이다.
+    # 시스템 부품(사이드바에서 고른 줄 등)이 쓰는 강조색. 그 위의 글자가 늘 흰색이라 다크에서도 Theme.Colors.accent의 라이트 값을 쓴다.
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 packages:
   DoloopCore:

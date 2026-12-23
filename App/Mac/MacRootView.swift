@@ -21,6 +21,9 @@ struct MacRootView: View {
                     .frame(minHeight: Theme.Size.heightWindowMin)
             }
         }
+        // 지우거나 다른 날·다른 곳으로 가서 닫혔으면, 다음에 항목을 누를 때까지 닫아 둔다.
+        .onChange(of: model.selection) { _, now in if now == nil { showingDetail = false } }
+        .onChange(of: model.place) { showingDetail = false }
         .onAppear { model.undoManager = undoManager }
         .onChange(of: undoManager) { _, manager in model.undoManager = manager }
         .modifier(ErrorAlert(model: model))
