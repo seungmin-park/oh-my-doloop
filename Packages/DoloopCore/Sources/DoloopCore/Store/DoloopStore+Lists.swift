@@ -51,7 +51,7 @@ extension DoloopStore {
             let lists = try Row.fetchAll(db, sql: """
                 SELECT * FROM task_list WHERE deleted_at IS NULL AND name IS NOT NULL ORDER BY COALESCE(sort_order, 0), id
                 """).map { row in
-                TaskList(id: row["id"], name: row["name"], folderID: row["folder_id"], sortOrder: row["sort_order"] ?? 0)
+                TaskList(id: row["id"], name: row["name"], folderID: row["folder_id"], sortOrder: row["sort_order"] ?? 0, color: row["color"])
             }
             // 다른 기기가 지운 폴더로 옮긴 목록은 폴더 밖에 보인다.
             let folders = Set(try String.fetchAll(db, sql: "SELECT id FROM list_folder WHERE deleted_at IS NULL AND name IS NOT NULL"))
@@ -70,13 +70,15 @@ extension DoloopStore {
         return try write { db, log in
             if let folderID { try Self.requireActive(db, table: "list_folder", id: folderID) }
             let order = try Self.nextOrder(db, table: "task_list")
+            let color = try Self.nextColor(db, table: "task_list")
             try log.apply(db, .taskList, id: id, fields: [
                 "name": name.databaseValue,
                 "folder_id": folderID.fieldValue,
                 "sort_order": order.databaseValue,
+                "color": color.databaseValue,
                 "deleted_at": .null,
             ])
-            return TaskList(id: id, name: name, folderID: folderID, sortOrder: order)
+            return TaskList(id: id, name: name, folderID: folderID, sortOrder: order, color: color)
         }
     }
 
@@ -86,6 +88,26 @@ extension DoloopStore {
             try Self.requireActive(db, table: "task_list", id: id)
             try log.apply(db, .taskList, id: id, fields: ["name": name.databaseValue])
         }
+    }
+
+    public func setListColor(id: String, to color: Int?) throws {
+        try setColor(.taskList, id: id, to: color)
+    }
+
+    func setColor(_ entity: ChangeEntity, id: String, to color: Int?) throws {
+        if let color, !(1...LabelColor.count).contains(color) { throw DoloopError.invalidCount }
+        try write { db, log in
+            try Self.requireActive(db, table: entity.rawValue, id: id)
+            try log.apply(db, entity, id: id, fields: ["color": color.fieldValue])
+        }
+    }
+
+    /// 새 목록·묶음의 색. 가장 적게 쓴 색 중 앞 번호다.
+    static func nextColor(_ db: Database, table: String) throws -> Int {
+        let used = try Int.fetchAll(db, sql: "SELECT color FROM \(table) WHERE deleted_at IS NULL AND color IS NOT NULL")
+        return (1...LabelColor.count).min { a, b in
+            (used.filter { $0 == a }.count, a) < (used.filter { $0 == b }.count, b)
+        } ?? 1
     }
 
     /// 목록을 폴더에 넣거나(`nil`이면 꺼내거나) 순서를 바꾼다. `before`를 주면 그 목록 바로 앞에 놓는다.

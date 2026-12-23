@@ -9,7 +9,7 @@ extension DoloopStore {
         try dbQueue.read { db in
             try Row.fetchAll(db, sql: """
                 SELECT * FROM routine_group WHERE deleted_at IS NULL AND title IS NOT NULL ORDER BY COALESCE(sort_order, 0), id
-                """).map { RoutineGroup(id: $0["id"], title: $0["title"], sortOrder: $0["sort_order"] ?? 0) }
+                """).map { RoutineGroup(id: $0["id"], title: $0["title"], sortOrder: $0["sort_order"] ?? 0, color: $0["color"]) }
         }
     }
 
@@ -19,10 +19,11 @@ extension DoloopStore {
         let id = newID()
         return try write { db, log in
             let order = try Self.nextOrder(db, table: "routine_group")
+            let color = try Self.nextColor(db, table: "routine_group")
             try log.apply(db, .routineGroup, id: id, fields: [
-                "title": title.databaseValue, "sort_order": order.databaseValue, "deleted_at": .null,
+                "title": title.databaseValue, "sort_order": order.databaseValue, "color": color.databaseValue, "deleted_at": .null,
             ])
-            return RoutineGroup(id: id, title: title, sortOrder: order)
+            return RoutineGroup(id: id, title: title, sortOrder: order, color: color)
         }
     }
 
@@ -32,6 +33,10 @@ extension DoloopStore {
             try Self.requireActive(db, table: "routine_group", id: id)
             try log.apply(db, .routineGroup, id: id, fields: ["title": title.databaseValue])
         }
+    }
+
+    public func setRoutineGroupColor(id: String, to color: Int?) throws {
+        try setColor(.routineGroup, id: id, to: color)
     }
 
     /// 묶음을 지워도 습관은 남는다. 지운 묶음을 가리키는 습관은 묶음 없이 보인다.

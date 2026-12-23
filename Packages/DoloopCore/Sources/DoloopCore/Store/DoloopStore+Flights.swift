@@ -68,10 +68,39 @@ extension DoloopStore {
         try record(id: id, kind: "abandon") { $0 == .flying || $0 == .paused }
     }
 
-    /// 도착한 비행을 달성이나 건너뛰기로 끝낸다.
+    /// 도착한 비행을 달성이나 건너뛰기로 끝내고, 연결한 항목을 이륙한 날에 함께 기록한다.
+    /// 달성이면 `done`의 습관은 한 번 한 것으로, 할 일은 끝낸 것으로 남긴다. 건너뛰기면 빈 습관만 건너뜀으로 남긴다.
+    /// - Returns: 끝난 비행과 기록하지 못한 연결. 비행 중에 지웠거나 그날 할 일이 아니게 된 항목이다.
     @discardableResult
-    public func landFlight(id: String, _ outcome: FlightOutcome) throws -> Flight {
-        try record(id: id, kind: outcome.rawValue) { $0 == .arrived }
+    public func landFlight(id: String, _ outcome: FlightOutcome, done: Set<FlightLink> = []) throws -> (flight: Flight, missed: [FlightLink]) {
+        try write { db, log in
+            let flight = try record(db, log, id: id, kind: outcome.rawValue) { $0 == .arrived }
+            var missed: [FlightLink] = []
+            for link in flight.links where outcome == .skipped || done.contains(link) {
+                do {
+                    try recordLink(db, log, link, outcome: outcome, day: flight.day)
+                } catch let error as DoloopError where [.notFound, .deleted, .notScheduled, .beforeStart, .afterFinish].contains(error) {
+                    missed.append(link)
+                }
+            }
+            return (flight, missed)
+        }
+    }
+
+    private func recordLink(_ db: Database, _ log: ChangeWriter, _ link: FlightLink, outcome: FlightOutcome, day: LogicalDay) throws {
+        switch link.owner {
+        case .task:
+            if outcome == .done { try completeTask(db, log, id: link.ownerID, day: day) }
+        case .routine:
+            // 이미 달성·쉼·건너뜀으로 고른 습관은 바꾸지 않는다.
+            let existing = try Self.fetchRecord(db, routineID: link.ownerID, day: day)
+            guard existing == nil || existing?.status == .empty else { return }
+            if outcome == .done {
+                _ = try addRoutineCount(db, log, id: link.ownerID, day: day)
+            } else if (existing?.count ?? 0) == 0 {
+                _ = try setRoutineStatus(db, log, id: link.ownerID, day: day, to: .skipped)
+            }
+        }
     }
 
     public func updateFlightNote(id: String, _ note: String) throws {
@@ -118,17 +147,19 @@ extension DoloopStore {
     // MARK: 사건
 
     private func record(id: String, kind: String, minutes: Int = 0, when allowed: (FlightProgress.Phase) -> Bool) throws -> Flight {
-        try write { db, log in
-            let flight = try Self.fetchFlight(db, id: id)
-            // 시계가 뒤로 갔거나 다른 기기의 시계가 앞서도 새 사건이 앞선 사건보다 나중에 오게 한다.
-            let last = Int64((flight.events[flight.events.count - 1].at.timeIntervalSince1970 * 1_000).rounded())
-            let at = max(log.now, last + 1)
-            guard allowed(flight.progress(at: Date(timeIntervalSince1970: Double(at) / 1_000)).phase) else {
-                throw DoloopError.flightState
-            }
-            try addEvent(db, log, flightID: id, kind: kind, at: at, minutes: minutes)
-            return try Self.fetchFlight(db, id: id)
+        try write { db, log in try record(db, log, id: id, kind: kind, minutes: minutes, when: allowed) }
+    }
+
+    private func record(_ db: Database, _ log: ChangeWriter, id: String, kind: String, minutes: Int = 0, when allowed: (FlightProgress.Phase) -> Bool) throws -> Flight {
+        let flight = try Self.fetchFlight(db, id: id)
+        // 시계가 뒤로 갔거나 다른 기기의 시계가 앞서도 새 사건이 앞선 사건보다 나중에 오게 한다.
+        let last = Int64((flight.events[flight.events.count - 1].at.timeIntervalSince1970 * 1_000).rounded())
+        let at = max(log.now, last + 1)
+        guard allowed(flight.progress(at: Date(timeIntervalSince1970: Double(at) / 1_000)).phase) else {
+            throw DoloopError.flightState
         }
+        try addEvent(db, log, flightID: id, kind: kind, at: at, minutes: minutes)
+        return try Self.fetchFlight(db, id: id)
     }
 
     private func addEvent(_ db: Database, _ log: ChangeWriter, flightID: String, kind: String, at: Int64, minutes: Int = 0) throws {

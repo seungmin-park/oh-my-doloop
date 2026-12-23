@@ -57,6 +57,13 @@ enum Josa {
         word + (hasFinalConsonant(word) ? "을" : "를")
     }
 
+    /// 받침이 없거나 ㄹ이면 "로", 아니면 "으로".
+    static func euro(_ word: String) -> String {
+        guard let scalar = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(scalar.value) else { return word + "로" }
+        let final = (scalar.value - 0xAC00) % 28
+        return word + (final == 0 || final == 8 ? "로" : "으로")
+    }
+
     private static func hasFinalConsonant(_ word: String) -> Bool {
         guard let scalar = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(scalar.value) else { return false }
         return (scalar.value - 0xAC00) % 28 != 0

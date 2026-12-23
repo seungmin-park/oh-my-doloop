@@ -55,6 +55,13 @@ enum Schema {
             try db.execute(sql: v7Flight)
             try replayLog(db)
         }
+        migrator.registerMigration("v8-label-color") { db in
+            try db.execute(sql: """
+                ALTER TABLE task_list ADD COLUMN color INTEGER;
+                ALTER TABLE routine_group ADD COLUMN color INTEGER;
+                """)
+            try replayLog(db)
+        }
         return migrator
     }
 

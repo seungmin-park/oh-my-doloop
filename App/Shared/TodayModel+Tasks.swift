@@ -30,7 +30,7 @@ extension TodayModel {
                 place = .inbox
                 placeTasks = try store.openTasks(inList: nil)
             }
-        case .completed, .trash, .calendar:
+        case .completed, .trash, .calendar, .flight:
             placeTasks = []
         }
         doneTodayIDs = Set(try store.tasks(on: today).filter(\.isCompleted).map(\.task.id))
@@ -42,7 +42,8 @@ extension TodayModel {
 
     func show(place newPlace: Place) {
         place = newPlace
-        if newPlace == .today, !isToday { show(day: today) }
+        // 비행에는 오늘 할 일을 연결하므로 지난 날을 보고 있었어도 오늘로 돌아온다.
+        if newPlace == .today || newPlace == .flight, !isToday { show(day: today) }
         reload()
     }
 
@@ -55,6 +56,7 @@ extension TodayModel {
         case .completed: "완료"
         case .trash: "휴지통"
         case .calendar: "캘린더"
+        case .flight: "비행"
         }
     }
 
@@ -314,6 +316,15 @@ extension TodayModel {
             try store.renameList(id: id, to: name)
         } toast: {
             Toast(message: "이름을 바꿨습니다") { [store] in try store.renameList(id: id, to: list.name) }
+        }
+    }
+
+    func setListColor(_ id: String, to color: Int?) {
+        guard let list = lists.first(where: { $0.id == id }), list.color != color else { return }
+        perform {
+            try store.setListColor(id: id, to: color)
+        } toast: {
+            Toast(message: "색을 바꿨습니다") { [store] in try store.setListColor(id: id, to: list.color) }
         }
     }
 

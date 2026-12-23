@@ -35,7 +35,7 @@ struct TaskListView: View {
     private var canAdd: Bool {
         switch model.place {
         case .inbox, .list, .tag: true
-        case .today, .completed, .trash, .calendar: false
+        case .today, .completed, .trash, .calendar, .flight: false
         }
     }
 
@@ -62,7 +62,7 @@ struct TaskListView: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.Colors.statusMissed)
                 }
-            case .today, .completed, .calendar:
+            case .today, .completed, .calendar, .flight:
                 EmptyView()
             }
         }

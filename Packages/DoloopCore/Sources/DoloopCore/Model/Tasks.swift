@@ -20,6 +20,13 @@ public struct TaskList: Hashable, Identifiable, Sendable {
     public var name: String
     public var folderID: String?
     public var sortOrder: Double
+    /// 색 번호(1~`LabelColor.count`). 안의 할 일이 이 색을 따른다. 색을 더하기 전에 만든 목록은 `nil`이다.
+    public var color: Int?
+}
+
+/// 목록과 루틴 묶음에 정하는 색. 실제 색 값은 앱의 디자인 토큰에 있다.
+public enum LabelColor {
+    public static let count = 6
 }
 
 public struct Tag: Hashable, Identifiable, Sendable {

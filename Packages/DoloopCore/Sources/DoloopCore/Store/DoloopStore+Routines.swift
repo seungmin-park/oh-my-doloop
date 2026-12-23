@@ -279,16 +279,18 @@ extension DoloopStore {
     public func setRoutineStatus(id: String, on day: LogicalDay? = nil, to status: RoutineStatus, count: Int? = nil) throws -> RoutineRecord? {
         let target = day ?? today()
         guard target <= today() else { throw DoloopError.futureDay }
-        return try write { db, log in
-            let (existing, version) = try recordContext(db, id: id, day: target, creating: status != .empty || (count ?? 0) > 0)
-            guard let version else { return nil }
-            // 쉼을 달성으로 바꾸는 경로도 주 n회 목표를 넘지 못한다.
-            if status == .done, existing?.status != .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
-                throw DoloopError.notScheduled
-            }
-            let kept = status == .done ? version.maxCountPerDay : status == .empty ? min(max(count ?? 0, 0), version.maxCountPerDay - 1) : 0
-            return try writeRecord(db, log, id: id, day: target, status: status, count: kept, version: version, memo: existing?.memo)
+        return try write { db, log in try setRoutineStatus(db, log, id: id, day: target, to: status, count: count) }
+    }
+
+    func setRoutineStatus(_ db: Database, _ log: ChangeWriter, id: String, day target: LogicalDay, to status: RoutineStatus, count: Int? = nil) throws -> RoutineRecord? {
+        let (existing, version) = try recordContext(db, id: id, day: target, creating: status != .empty || (count ?? 0) > 0)
+        guard let version else { return nil }
+        // 쉼을 달성으로 바꾸는 경로도 주 n회 목표를 넘지 못한다.
+        if status == .done, existing?.status != .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
+            throw DoloopError.notScheduled
         }
+        let kept = status == .done ? version.maxCountPerDay : status == .empty ? min(max(count ?? 0, 0), version.maxCountPerDay - 1) : 0
+        return try writeRecord(db, log, id: id, day: target, status: status, count: kept, version: version, memo: existing?.memo)
     }
 
     /// 하루 여러 번 하는 습관을 한 번 더 했다고 기록한다. 하루 횟수를 채우면 달성이 된다. 이미 달성했으면 그대로 둔다.
@@ -296,17 +298,19 @@ extension DoloopStore {
     public func addRoutineCount(id: String, on day: LogicalDay? = nil) throws -> RoutineRecord? {
         let target = day ?? today()
         guard target <= today() else { throw DoloopError.futureDay }
-        return try write { db, log in
-            let (existing, version) = try recordContext(db, id: id, day: target, creating: true)
-            guard let version else { return nil }
-            if let existing, existing.status == .done { return existing }
-            let count = (existing?.status == .empty ? existing?.count ?? 0 : 0) + 1
-            let status: RoutineStatus = count >= version.maxCountPerDay ? .done : .empty
-            if status == .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
-                throw DoloopError.notScheduled
-            }
-            return try writeRecord(db, log, id: id, day: target, status: status, count: status == .done ? version.maxCountPerDay : count, version: version, memo: existing?.memo)
+        return try write { db, log in try addRoutineCount(db, log, id: id, day: target) }
+    }
+
+    func addRoutineCount(_ db: Database, _ log: ChangeWriter, id: String, day target: LogicalDay) throws -> RoutineRecord? {
+        let (existing, version) = try recordContext(db, id: id, day: target, creating: true)
+        guard let version else { return nil }
+        if let existing, existing.status == .done { return existing }
+        let count = (existing?.status == .empty ? existing?.count ?? 0 : 0) + 1
+        let status: RoutineStatus = count >= version.maxCountPerDay ? .done : .empty
+        if status == .done, try !Self.isDue(db, version: version, day: target, checkMode: existing == nil) {
+            throw DoloopError.notScheduled
         }
+        return try writeRecord(db, log, id: id, day: target, status: status, count: status == .done ? version.maxCountPerDay : count, version: version, memo: existing?.memo)
     }
 
     /// 기록할 수 있는 날인지 보고, 그날의 기록과 기록에 고정할 버전을 돌려준다.

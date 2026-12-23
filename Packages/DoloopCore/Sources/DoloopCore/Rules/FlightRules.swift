@@ -12,6 +12,10 @@ public enum FlightRules {
 
     /// 대권 거리.
     public static func distanceKm(from: Airport, to: Airport) -> Double {
+        distanceKm((from.latitude, from.longitude), (to.latitude, to.longitude))
+    }
+
+    static func distanceKm(_ from: (latitude: Double, longitude: Double), _ to: (latitude: Double, longitude: Double)) -> Double {
         let (lat1, lat2) = (from.latitude * .pi / 180, to.latitude * .pi / 180)
         let halfLat = sin((lat2 - lat1) / 2)
         let halfLon = sin((to.longitude - from.longitude) * .pi / 360)

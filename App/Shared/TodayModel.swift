@@ -50,6 +50,8 @@ enum Place: Hashable {
     case trash
     /// 주·월 시간표.
     case calendar
+    /// 비행(집중 타이머).
+    case flight
 }
 
 /// 하루 줄기의 시간대 묶음. 시간을 정하지 않은 항목은 `anytime`.
@@ -148,6 +150,9 @@ final class TodayModel {
     /// 시간을 안 정한 일: 날짜 없는 일과 보는 기간의 시각 없는 일. 반복하는 일은 날짜를 옮길 수 없어 뺀다.
     var calendarPool: [CalendarPoolItem] = []
 
+    /// 비행 화면의 상태. 오늘 화면과 같은 저장소와 알림을 쓴다.
+    @ObservationIgnored private(set) lazy var flights = FlightModel(today: self)
+
     private let clock: () -> Date
     private let calendar: Calendar
     /// 이미 되돌린 동작. 알림 띠와 ⌘Z로 같은 동작을 두 번 되돌리지 않게 한다.
@@ -166,6 +171,8 @@ final class TodayModel {
     }
 
     var isToday: Bool { day == today }
+
+    func currentTime() -> Date { clock() }
 
     // MARK: 읽기
 
@@ -228,6 +235,7 @@ final class TodayModel {
             case nil:
                 break
             }
+            try flights.reload()
             revision += 1
             onReload?()
         } catch {
@@ -473,6 +481,10 @@ final class TodayModel {
         case .pastDay: "지난 날의 모드는 바꿀 수 없습니다"
         case .nameTaken: "같은 이름이 이미 있어 되살리지 않았습니다"
         case .slotTaken: "그 시간에 다른 일정이 있습니다"
+        case .flightInProgress: "이미 비행 중입니다. 먼저 착륙하거나 포기하세요"
+        case .flightState: "비행 상태가 바뀌어 할 수 없습니다"
+        case .invalidAirport: "이 공항으로는 비행할 수 없습니다"
+        case .wrongDeparture: "지금 있는 공항에서만 출발할 수 있습니다"
         case .outsideCalendar: "7시부터 23시 사이에만 놓을 수 있습니다"
         default: "저장하지 못했습니다: \(error.localizedDescription)"
         }

@@ -137,7 +137,7 @@ struct RoutineSettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             heading("루틴 묶음", note: "습관 편집에서 묶음을 고릅니다. 묶음을 지워도 습관은 남습니다.")
             ForEach(model.routineGroups) { group in
-                nameRow(group.title) {
+                nameRow(group.title, color: group.color, onColor: { model.setRoutineGroupColor(group.id, to: $0) }) {
                     renameText = group.title
                     renaming = .group(group.id)
                 } onDelete: {
@@ -184,10 +184,22 @@ struct RoutineSettingsView: View {
         .padding(.bottom, Theme.Space.s1)
     }
 
-    private func nameRow(_ name: String, onRename: @escaping () -> Void, onDelete: @escaping () -> Void) -> some View {
+    private func nameRow(_ name: String, color: Int? = nil, onColor: ((Int?) -> Void)? = nil, onRename: @escaping () -> Void, onDelete: @escaping () -> Void) -> some View {
         HStack(spacing: Theme.Space.s3) {
+            if onColor != nil {
+                Circle()
+                    .fill(Theme.Colors.label(color))
+                    .frame(width: Theme.Size.nowDot, height: Theme.Size.nowDot)
+                    .accessibilityHidden(true)
+            }
             Text(name)
             Spacer()
+            if let onColor {
+                LabelColorMenu(color: color, onPick: onColor)
+                    .menuStyle(.button)
+                    .fixedSize()
+                    .foregroundStyle(Theme.Colors.accent)
+            }
             Button("이름 바꾸기", action: onRename)
                 .foregroundStyle(Theme.Colors.accent)
             Button("지우기", role: .destructive, action: onDelete)

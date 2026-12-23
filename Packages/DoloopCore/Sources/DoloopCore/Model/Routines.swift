@@ -75,6 +75,8 @@ public struct RoutineGroup: Hashable, Identifiable, Sendable {
     public let id: String
     public var title: String
     public var sortOrder: Double
+    /// 색 번호(1~`LabelColor.count`). 묶음의 습관이 이 색을 따른다.
+    public var color: Int?
 }
 
 /// 모드. 날짜마다 하나의 모드가 적용되고, 습관은 자기가 나오는 모드를 고른다.

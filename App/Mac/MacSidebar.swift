@@ -41,6 +41,7 @@ struct MacSidebar: View {
         List {
             row(.today, icon: "sun.max", title: "오늘", count: model.place == .today ? model.openCount : nil)
             row(.calendar, icon: "calendar", title: "캘린더", count: nil)
+            row(.flight, icon: "airplane", title: "비행", count: nil, note: model.flights.active == nil ? nil : "비행 중")
             row(.inbox, icon: "tray", title: "수집함", count: model.listCounts[""])
                 .dropDestination(for: String.self) { items, _ in drop(items, toList: nil) }
 
@@ -108,19 +109,24 @@ struct MacSidebar: View {
 
     // MARK: 행
 
-    private func row(_ place: Place, icon: String, title: String, count: Int?) -> some View {
+    private func row(_ place: Place, icon: String, title: String, count: Int?, note: String? = nil, tint: Color? = nil) -> some View {
         let isActive = model.place == place
         return Button { model.show(place: place) } label: {
             HStack(spacing: Theme.Space.s2) {
                 Image(systemName: icon)
                     .font(.system(size: Theme.Icon.row))
-                    .foregroundStyle(isActive ? Theme.Colors.accent : Theme.Colors.textSecondary)
+                    .foregroundStyle(tint ?? (isActive ? Theme.Colors.accent : Theme.Colors.textSecondary))
                     .frame(width: Theme.Icon.sidebar)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(Theme.font(.body, isActive ? .medium : .regular))
                     .lineLimit(1)
                 Spacer()
+                if let note {
+                    Text(note)
+                        .font(Theme.font(.caption, .medium))
+                        .foregroundStyle(Theme.Colors.accent)
+                }
                 if let count, count > 0 {
                     Text("\(count)")
                         .font(Theme.font(.caption))
@@ -142,13 +148,14 @@ struct MacSidebar: View {
     }
 
     private func listRow(_ list: TaskList) -> some View {
-        row(.list(list.id), icon: "list.bullet", title: list.name, count: model.listCounts[list.id])
+        row(.list(list.id), icon: "list.bullet", title: list.name, count: model.listCounts[list.id], tint: list.color.map(Theme.Colors.label))
             .draggable(TaskDrag.list(list.id))
             .dropDestination(for: String.self) { items, _ in
                 drop(items, toList: list.id) || reorder(items, before: list)
             }
             .contextMenu {
                 Button("이름 바꾸기") { ask(.renameList(list.id), current: list.name) }
+                LabelColorMenu(color: list.color) { model.setListColor(list.id, to: $0) }
                 Menu("폴더로 옮기기") {
                     Button("폴더 밖으로") { model.moveList(list.id, toFolder: nil) }
                     ForEach(model.folders) { folder in

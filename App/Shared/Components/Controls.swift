@@ -183,6 +183,25 @@ struct DueBadge: View {
     }
 }
 
+/// 목록·루틴 묶음의 색을 이름으로 고르는 메뉴.
+struct LabelColorMenu: View {
+    static let names = ["물빛", "초록", "호박", "자주", "보라", "주황"]
+    let color: Int?
+    let onPick: (Int?) -> Void
+
+    var body: some View {
+        Menu("색") {
+            Picker("색", selection: Binding(get: { color }, set: onPick)) {
+                Text("기본").tag(Int?.none)
+                ForEach(1...LabelColor.count, id: \.self) { number in
+                    Text(Self.names[number - 1]).tag(Optional(number))
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+}
+
 /// 고르는 칩. 고르면 강조색으로 채운다.
 struct Chip: View {
     let title: String

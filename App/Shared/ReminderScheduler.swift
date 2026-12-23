@@ -8,14 +8,32 @@ import UserNotifications
 final class ReminderScheduler {
     static let shared = ReminderScheduler()
     nonisolated private static let prefix = "doloop.reminder."
+    private static let arrivalID = "doloop.flight.arrival"
 
     /// 처음 알림을 걸 때 한 번 묻는다. 거절하면 예약하지 않는다.
     /// 허락하면 바로 다시 예약한다.
-    func requestPermission(then store: DoloopStore) {
+    func requestPermission(then store: DoloopStore, flights: FlightModel? = nil) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
-            Task { @MainActor in ReminderScheduler.shared.reschedule(from: store) }
+            Task { @MainActor in
+                ReminderScheduler.shared.reschedule(from: store)
+                // 허락하기 전에 이륙했으면 도착 알림이 걸리지 않았으므로 다시 건다.
+                if let flights { ReminderScheduler.shared.scheduleArrival(flights) }
+            }
         }
+    }
+
+    /// 비행이 도착하는 시각에 알린다. 정지·연장·착륙하면 다시 부르고, 나는 중이 아니면 알림을 지운다.
+    func scheduleArrival(_ flights: FlightModel) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.arrivalID])
+        guard let flight = flights.active, let progress = flights.progress, progress.phase == .flying, progress.remainingSeconds >= 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "\(flights.city(flight.destination))에 도착했습니다"
+        content.body = "달성, 건너뛰기, 연장 중에서 골라 주세요."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: progress.remainingSeconds, repeats: false)
+        center.add(UNNotificationRequest(identifier: Self.arrivalID, content: content, trigger: trigger))
     }
 
     func reschedule(from store: DoloopStore) {
