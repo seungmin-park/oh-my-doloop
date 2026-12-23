@@ -18,6 +18,9 @@ enum ChangeEntity: String, CaseIterable {
     case modeSchedule = "mode_schedule"
     case setting
     case timeBlock = "time_block"
+    case flight
+    case flightLink = "flight_link"
+    case flightEvent = "flight_event"
 }
 
 enum Schema {
@@ -46,6 +49,10 @@ enum Schema {
         }
         migrator.registerMigration("v6-calendar") { db in
             try db.execute(sql: v6Calendar)
+            try replayLog(db)
+        }
+        migrator.registerMigration("v7-flight") { db in
+            try db.execute(sql: v7Flight)
             try replayLog(db)
         }
         return migrator
@@ -207,6 +214,45 @@ enum Schema {
         deleted_at INTEGER,
         purged_at INTEGER
     ) STRICT;
+    """
+
+    /// 비행(집중 기록). v1의 focus_session은 쓰는 곳이 없어 비어 있다.
+    private static let v7Flight = """
+    DROP TABLE focus_session;
+
+    -- 이륙할 때 정해지고 메모만 고친다. 공항 목록이 바뀌어도 지난 기록이 그대로이도록 거리를 함께 저장한다.
+    CREATE TABLE flight (
+        id TEXT PRIMARY KEY,
+        origin TEXT CHECK (origin IS NULL OR length(origin) > 0),
+        destination TEXT CHECK (destination IS NULL OR length(destination) > 0),
+        distance_km REAL CHECK (distance_km IS NULL OR distance_km > 0),
+        planned_minutes INTEGER CHECK (planned_minutes IS NULL OR planned_minutes > 0),
+        -- 이륙한 논리일. 비행은 이 날에 센다.
+        day TEXT CHECK (day IS NULL OR day GLOB \(dayPattern)),
+        seat TEXT,
+        note TEXT
+    ) STRICT;
+
+    -- 연결한 할 일·습관. id는 `비행 id:종류:항목 id`다.
+    CREATE TABLE flight_link (
+        id TEXT PRIMARY KEY,
+        flight_id TEXT,
+        owner_type TEXT CHECK (owner_type IS NULL OR owner_type IN ('task', 'routine')),
+        owner_id TEXT,
+        sort_order REAL
+    ) STRICT;
+    CREATE INDEX flight_link_flight ON flight_link (flight_id);
+
+    -- 비행 사건. 추가만 하고 고치지 않는다. 경과 시간과 거리는 여기서 계산한다.
+    CREATE TABLE flight_event (
+        id TEXT PRIMARY KEY,
+        flight_id TEXT,
+        kind TEXT CHECK (kind IS NULL OR kind IN ('takeoff', 'pause', 'resume', 'extend', 'abandon', 'done', 'skipped')),
+        at INTEGER,
+        -- 연장한 분. 연장이 아니면 0이다.
+        minutes INTEGER CHECK (minutes IS NULL OR minutes >= 0)
+    ) STRICT;
+    CREATE INDEX flight_event_flight ON flight_event (flight_id);
     """
 
     /// 휴지통. 습관·목록·폴더·태그·모드·루틴 묶음에 영구 삭제 표시를, 습관에 되살리기용 값을 더한다.

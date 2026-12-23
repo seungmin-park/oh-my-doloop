@@ -54,20 +54,6 @@ public struct RoutineHistory: Hashable, Sendable {
     public let streak: Streak
 }
 
-public enum FocusOwner: String, CaseIterable, Codable, Hashable, Sendable {
-    case task, routine
-}
-
-public struct FocusSession: Hashable, Identifiable, Sendable {
-    public let id: String
-    public var ownerType: FocusOwner?
-    public var ownerID: String?
-    public var startAt: Date
-    public var endAt: Date?
-    public var pausedSeconds: Int
-    public var note: String?
-}
-
 public struct DayNote: Hashable, Sendable {
     public let day: LogicalDay
     public var text: String

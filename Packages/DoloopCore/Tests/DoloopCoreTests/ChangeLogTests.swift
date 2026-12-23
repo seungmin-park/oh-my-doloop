@@ -396,7 +396,7 @@ struct ChangeLogTests {
         let expected: Set<String> = [
             "change_log", "task_list", "tag", "task", "task_completion", "checklist_item", "reminder",
             "routine", "routine_version", "routine_record", "routine_group", "mode", "mode_schedule",
-            "focus_session", "day_note", "sort_order",
+            "flight", "flight_link", "flight_event", "day_note", "sort_order",
         ]
         #expect(expected.isSubset(of: tables))
     }
