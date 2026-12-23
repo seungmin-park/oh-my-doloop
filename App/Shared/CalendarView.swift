@@ -28,8 +28,26 @@ struct CalendarView: View {
             }
         }
         .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
-        .padding(.top, Theme.Space.s4)
+        .padding(.top, isCompact ? Theme.Space.s2 : Theme.Space.s4)
         .background(Theme.Colors.bgPane)
+        #if os(iOS)
+        .navigationTitle(title)
+        .navigationSubtitle(subtitle)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Group {
+                    Button("이전", systemImage: "chevron.left") { move(-1) }
+                    Button("오늘") { model.showCalendar(focus: model.today) }
+                    Button("다음", systemImage: "chevron.right") { move(1) }
+                }
+                .tint(Theme.Colors.textPrimary)
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("고정 일정", systemImage: "plus", action: addFixed).tint(Theme.Colors.textPrimary)
+            }
+        }
+        #endif
         .sheet(item: $editing) { item in
             TimeBlockFormView(
                 editing: item,
@@ -60,19 +78,15 @@ struct CalendarView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-                VStack(alignment: .leading, spacing: 0) {
+            if !isCompact {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
                     Text(title)
-                        .font(Theme.font(isCompact ? .screenTitle : .largeTitle, .medium))
+                        .font(Theme.font(.largeTitle, .semibold))
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
-                    if isCompact, !model.calendarIsMonth, let day = model.calendarDay(model.calendarFocus) {
-                        Text("담은 일 \(DurationText.text(day.loadMinutes)), 빈 시간 \(DurationText.text(day.freeMinutes))")
-                            .foregroundStyle(day.isOver ? Theme.Colors.statusMissed : Theme.Colors.textSecondary)
-                    }
+                    Spacer(minLength: 0)
+                    navigation
                 }
-                Spacer(minLength: 0)
-                navigation
             }
             HStack(spacing: Theme.Space.s3) {
                 Picker("보기", selection: Binding(get: { model.calendarIsMonth }, set: { model.showCalendar(month: $0) })) {
@@ -82,14 +96,10 @@ struct CalendarView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                Button {
-                    editing = TimeBlockEditing(block: nil, day: model.calendarFocus, start: WallTime(hour: 9, minute: 0)!, minutes: 60)
-                } label: {
-                    Label("고정 일정", systemImage: "plus")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.Colors.accent)
                 if !isCompact {
+                    Button("고정 일정", systemImage: "plus", action: addFixed)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.Colors.accent)
                     Spacer(minLength: 0)
                     legend("루틴", Theme.Colors.accentSoft)
                     legend("할 일", Theme.Colors.bgRaised)
@@ -102,6 +112,18 @@ struct CalendarView: View {
         }
         .padding(.bottom, Theme.Space.s3)
     }
+
+    private func addFixed() {
+        editing = TimeBlockEditing(block: nil, day: model.calendarFocus, start: WallTime(hour: 9, minute: 0)!, minutes: 60)
+    }
+
+    #if os(iOS)
+    /// iPhone 하루 보기의 제목 아래 글.
+    private var subtitle: String {
+        guard !model.calendarIsMonth, let day = model.calendarDay(model.calendarFocus) else { return "" }
+        return "담은 일 \(DurationText.text(day.loadMinutes)), 빈 시간 \(DurationText.text(day.freeMinutes))"
+    }
+    #endif
 
     private var title: String {
         let range = model.calendarRange
@@ -156,7 +178,7 @@ struct CalendarView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("가장 가벼운 일을 다음 날로") { model.relieve(day.day) }
                 .buttonStyle(.plain)
-                .font(Theme.font(.body, .medium))
+                .font(Theme.font(.body, .semibold))
                 .foregroundStyle(Theme.Colors.accent)
         }
         .padding(Theme.Space.s3)
@@ -174,7 +196,7 @@ struct CalendarView: View {
     private var pool: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             Text("시간 안 정한 일")
-                .font(Theme.font(.body, .medium))
+                .font(Theme.font(.body, .semibold))
                 .foregroundStyle(Theme.Colors.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             Text("끌어서 놓거나, 고른 뒤 빈 칸을 누르세요.")
@@ -223,7 +245,7 @@ struct CalendarView: View {
                     .foregroundStyle(Theme.Colors.textTertiary)
             }
         }
-        .font(Theme.font(.body, picked == item.id ? .medium : .regular))
+        .font(Theme.font(.body, picked == item.id ? .semibold : .regular))
         .padding(.horizontal, Theme.Space.s2)
         .frame(minHeight: isCompact ? Theme.Size.rowList : Theme.Size.rowSidebar)
         .background(picked == item.id ? Theme.Colors.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
@@ -253,12 +275,14 @@ struct CalendarView: View {
         return VStack(spacing: 0) {
             Text(DayText.weekday(day.day))
             Text("\(day.day.day)")
-                .font(Theme.font(.body, isToday ? .medium : .regular))
+                .font(Theme.font(.body, isToday ? .semibold : .regular))
                 .foregroundStyle(isToday ? Theme.Colors.onAccent : Theme.Colors.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .frame(width: Theme.Size.day, height: Theme.Size.day)
                 .background(Circle().fill(isToday ? Theme.Colors.accent : .clear))
             Text("\(DurationText.hours(day.loadMinutes))/\(DurationText.hours(day.freeMinutes))")
-                .font(Theme.font(.caption, day.isOver ? .medium : .regular))
+                .font(Theme.font(.caption, day.isOver ? .semibold : .regular))
                 .lineLimit(1)
                 .foregroundStyle(day.isOver ? Theme.Colors.statusMissed : Theme.Colors.textTertiary)
         }
@@ -319,7 +343,7 @@ struct CalendarView: View {
         } label: {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text("\(day.day.day)")
-                    .font(Theme.font(.body, isToday ? .medium : .regular))
+                    .font(Theme.font(.body, isToday ? .semibold : .regular))
                     .foregroundStyle(isToday ? Theme.Colors.accent : Theme.Colors.textPrimary)
                 if !isCompact {
                     ForEach(day.blocks.prefix(2).map(\.title) + day.unplaced.prefix(max(0, 2 - day.blocks.count)).map(\.task.title), id: \.self) { title in
@@ -330,7 +354,7 @@ struct CalendarView: View {
                 }
                 Spacer(minLength: 0)
                 Text("\(DurationText.hours(day.loadMinutes))/\(DurationText.hours(day.freeMinutes))")
-                    .font(Theme.font(.caption, day.isOver ? .medium : .regular))
+                    .font(Theme.font(.caption, day.isOver ? .semibold : .regular))
                     .foregroundStyle(day.isOver ? Theme.Colors.statusMissed : Theme.Colors.textTertiary)
             }
             .padding(Theme.Space.s1)
@@ -372,9 +396,11 @@ struct CalendarView: View {
                             .font(Theme.font(.caption))
                             .foregroundStyle(Theme.Colors.textTertiary)
                         Text("\(date.day)")
-                            .font(Theme.font(.body, date == model.calendarFocus ? .medium : .regular))
+                            .font(Theme.font(.body, date == model.calendarFocus ? .semibold : .regular))
                             .foregroundStyle(date == model.today ? Theme.Colors.onAccent : Theme.Colors.textPrimary)
-                            .frame(width: Theme.Size.day, height: Theme.Size.day)
+                            .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: Theme.Size.day, height: Theme.Size.day)
                             .background(Circle().fill(date == model.today ? Theme.Colors.accent : date == model.calendarFocus ? Theme.Colors.accentSoft : .clear))
                         LightDot(light: over ? .red : .empty)
                     }
@@ -399,7 +425,7 @@ struct CalendarView: View {
                     .foregroundStyle(Theme.Colors.accent)
             } else {
                 Button("시간 안 정한 일 \(model.calendarPool.count)개") { showingPool = true }
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
                     .foregroundStyle(Theme.Colors.accent)
                     .frame(maxWidth: .infinity)
             }
@@ -413,7 +439,7 @@ struct CalendarView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Spacer()
-                Text("시간 안 정한 일").font(Theme.font(.popoverTitle, .medium))
+                Text("시간 안 정한 일").font(Theme.font(.popoverTitle, .semibold))
                 Spacer()
                 Button("닫기") { showingPool = false }
                     .buttonStyle(.plain)
@@ -637,9 +663,9 @@ struct TimeBlockFormView: View {
             HStack {
                 Button("취소", action: onCancel).keyboardShortcut(.cancelAction)
                 Spacer()
-                Text(editing.block == nil ? "고정 일정" : "고정 일정 고치기").font(Theme.font(.popoverTitle, .medium))
+                Text(editing.block == nil ? "고정 일정" : "고정 일정 고치기").font(Theme.font(.popoverTitle, .semibold))
                 Spacer()
-                Button("저장", action: save).keyboardShortcut(.defaultAction).font(Theme.font(.body, .medium))
+                Button("저장", action: save).keyboardShortcut(.defaultAction).font(Theme.font(.body, .semibold))
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.Colors.accent)

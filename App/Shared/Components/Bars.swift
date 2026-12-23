@@ -30,8 +30,10 @@ struct WeekStrip: View {
                 .font(Theme.font(.caption))
                 .foregroundStyle(Theme.Colors.textTertiary)
             Text("\(day.day)")
-                .font(Theme.font(.body, isToday || isSelected ? .medium : .regular))
+                .font(Theme.font(.body, isToday || isSelected ? .semibold : .regular))
                 .foregroundStyle(isToday ? Theme.Colors.onAccent : day > today ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .frame(width: Theme.Size.day, height: Theme.Size.day)
                 .background(
                     Circle().fill(isToday ? Theme.Colors.accent : isSelected ? Theme.Colors.accentSoft : .clear)
@@ -53,7 +55,7 @@ struct QuickAddField: View {
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
             Image(systemName: "plus")
-                .font(.system(size: Theme.Icon.row, weight: .medium))
+                .font(.system(size: Theme.Icon.row, weight: .semibold))
                 .foregroundStyle(Theme.Colors.accent)
                 .accessibilityHidden(true)
             TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Theme.Colors.textTertiary))
@@ -91,7 +93,7 @@ struct ToastView: View {
             if toast.undo != nil {
                 Button("실행 취소", action: onUndo)
                     .buttonStyle(.plain)
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
                     .underline()
             }
         }

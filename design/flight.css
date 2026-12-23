@@ -1,5 +1,5 @@
 /* 비행 화면 부품. 색과 크기는 tokens.css의 값만 쓴다. */
-.lcd { font-family: var(--font-family-lcd); font-size: var(--font-size-lcd); font-weight: var(--font-weight-medium); line-height: var(--line-height-lcd); font-variant-numeric: tabular-nums; }
+.lcd { font-family: var(--font-family-lcd); font-size: var(--font-size-lcd); font-weight: 500; line-height: var(--line-height-lcd); font-variant-numeric: tabular-nums; }
 .lcd--large { font-size: var(--font-size-lcd-large); line-height: var(--line-height-lcd-large); }
 .flight-root { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .flight-root > * { height: 100%; }
@@ -31,7 +31,7 @@
 .btn:disabled { opacity: 0.5; cursor: default; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
 .facts dt { color: var(--color-text-tertiary); font-size: var(--font-size-caption); line-height: var(--line-height-caption); }
-.facts dd { margin: 0; font-size: var(--font-size-row-title); font-weight: var(--font-weight-medium); }
+.facts dd { margin: 0; font-size: var(--font-size-row-title); font-weight: var(--font-weight-semibold); }
 .flight-tags { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; }
 .flight-tag { display: flex; align-items: center; gap: var(--space-2); }
 .flight-tag::before { width: var(--size-now-dot); height: var(--size-now-dot); border-radius: var(--radius-full); background: var(--label, var(--color-border-strong)); content: ""; }
@@ -46,7 +46,7 @@
 .map__hit { fill: transparent; }
 .map__pin[data-dest] { cursor: pointer; }
 .map__pin.is-picked { fill: var(--color-accent); }
-.map__pin text { fill: var(--color-text-primary); stroke: var(--color-map-sea); stroke-width: 3; paint-order: stroke; font-size: var(--font-size-body); font-weight: var(--font-weight-medium); text-anchor: middle; }
+.map__pin text { fill: var(--color-text-primary); stroke: var(--color-map-sea); stroke-width: 3; paint-order: stroke; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); text-anchor: middle; }
 .map__plane { fill: var(--color-text-primary); stroke: var(--color-bg-raised); stroke-width: 1; }
 .map--satellite { background: var(--color-globe-sea); }
 .map--satellite .map__land { fill: var(--color-globe-land); stroke: none; }
@@ -61,7 +61,7 @@
 .ruler { display: grid; grid-auto-rows: var(--size-wheel-row); align-content: center; overflow: hidden; border-right: var(--border-width) solid var(--color-border); cursor: ns-resize; }
 .ruler__tick { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
 .ruler__tick::after { width: var(--space-2); height: var(--border-width); background: var(--color-border-strong); content: ""; }
-.ruler__tick.is-now { color: var(--color-text-primary); font-size: var(--font-size-popover-title); font-weight: var(--font-weight-medium); }
+.ruler__tick.is-now { color: var(--color-text-primary); font-size: var(--font-size-popover-title); font-weight: var(--font-weight-semibold); }
 .ruler__tick.is-now::after { width: var(--space-4); height: var(--width-spine); background: var(--color-accent); }
 .dest-list { width: 100%; margin: 0; padding: 0; overflow: auto; list-style: none; }
 .dest { display: grid; grid-template-columns: var(--width-time-ruler) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--row-list-two-line); padding: 0 var(--space-2); border-radius: var(--radius-row); text-align: left; }
@@ -85,7 +85,7 @@
 .seat-row--head, .seat-row__n { color: var(--color-text-tertiary); font-size: var(--font-size-caption); }
 .seat { position: relative; width: var(--size-seat); height: var(--size-seat); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-raised) var(--radius-raised) var(--radius-control) var(--radius-control); }
 .seat::after { position: absolute; inset: calc(var(--space-1) * -1); content: ""; }
-.seat.is-picked { border-color: var(--label); background: var(--label); color: var(--color-on-status); font-weight: var(--font-weight-medium); }
+.seat.is-picked { border-color: var(--label); background: var(--label); color: var(--color-on-status); font-weight: var(--font-weight-semibold); }
 .seating__items { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
 .device--mac .seating__items { padding-bottom: var(--space-4); }
 .seating__items p { margin: 0; }
@@ -149,7 +149,7 @@
 .volume { accent-color: var(--color-accent); }
 .sound-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .sound { min-height: var(--size-touch); padding: var(--space-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-row); }
-.sound[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); font-weight: var(--font-weight-medium); }
+.sound[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); font-weight: var(--font-weight-semibold); }
 
 /* 창밖. 벽 안에 창틀을 두고 풍경은 창 모양으로 자른다. */
 .cabin { display: grid; place-items: center; padding-bottom: calc(var(--size-hold) * 3); background: var(--color-cabin); }
@@ -186,7 +186,7 @@
 .ticket__route { display: flex; align-items: center; gap: var(--space-2); }
 .ticket__plane { width: var(--icon-sidebar); fill: var(--label); }
 .ticket__stub { display: grid; align-content: center; min-width: calc(var(--width-time-ruler) + var(--space-5)); padding: var(--space-2) var(--space-4); border-left: var(--border-width) dashed var(--color-border-strong); color: var(--color-text-secondary); font-size: var(--font-size-caption); line-height: var(--line-height-caption); }
-.result { font-weight: var(--font-weight-medium); }
+.result { font-weight: var(--font-weight-semibold); }
 .result--done { color: var(--color-status-done); }
 .result--abandoned { color: var(--color-status-missed); }
 .log-detail { display: grid; gap: var(--space-4); }

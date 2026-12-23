@@ -9,6 +9,7 @@ import UIKit
 struct InFlightView: View {
     let model: FlightModel
     let flight: Flight
+    var onLeave: (() -> Void)?
     @State private var now = Date()
     @State private var viewing = Viewing.route
     @State private var showingSettings = false
@@ -66,6 +67,9 @@ struct InFlightView: View {
             }
         }
         .ignoresSafeArea(edges: .bottom)
+        #if os(iOS)
+        .toolbarVisibility(.hidden, for: .tabBar, .navigationBar)
+        #endif
         .overlay(alignment: .top) { controls(progress) }
         .overlay(alignment: FlightMetrics.actionOnTop ? .topLeading : isShort ? .bottomLeading : .bottom) {
             board(progress)
@@ -83,6 +87,7 @@ struct InFlightView: View {
 
     private func controls(_ progress: FlightProgress) -> some View {
         HStack(spacing: Theme.Space.s2) {
+            if let onLeave { tool("chevron.down", "비행을 이어 두고 나가기", action: onLeave) }
             Picker("보기", selection: $viewing) {
                 ForEach(Viewing.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -121,7 +126,7 @@ struct InFlightView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
-            Text("화면 항상 켜기").font(Theme.font(.body, .medium))
+            Text("화면 항상 켜기").font(Theme.font(.body, .semibold))
             Picker("화면 항상 켜기", selection: $awake) {
                 ForEach(AwakeMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -130,7 +135,7 @@ struct InFlightView: View {
             Text("자동은 저전력 모드에서 화면을 끕니다.")
                 .font(Theme.font(.caption))
                 .foregroundStyle(Theme.Colors.textSecondary)
-            Text("창밖 풍경").font(Theme.font(.body, .medium))
+            Text("창밖 풍경").font(Theme.font(.body, .semibold))
             Picker("창밖 풍경", selection: $scenery) {
                 ForEach(Scenery.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -184,7 +189,7 @@ struct InFlightView: View {
                 HoldButton(title: "길게 눌러 포기", onHold: { model.abandon() }, onAlternative: { confirmingAbandon = true })
                 Button { isPaused ? model.resume() : model.pause() } label: {
                     Text(isPaused ? "다시 비행" : "일시 정지")
-                        .font(Theme.font(.body, .medium))
+                        .font(Theme.font(.body, .semibold))
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.touch)
                         .foregroundStyle(Theme.Colors.onAccent)
                         .background(Theme.Colors.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
@@ -329,9 +334,7 @@ struct KeepAwake: ViewModifier {
     let mode: AwakeMode
     let isFlying: Bool
     @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-    #if os(macOS)
-    @State private var activity: (any NSObjectProtocol)?
-    #endif
+    @State private var id = UUID()
 
     private var isOn: Bool {
         isFlying && (mode == .on || (mode == .auto && !isLowPower))
@@ -339,21 +342,32 @@ struct KeepAwake: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { set(isOn) }
-            .onChange(of: isOn) { _, on in set(on) }
-            .onDisappear { set(false) }
+            .onAppear { ScreenAwake.set(isOn, for: id) }
+            .onChange(of: isOn) { _, on in ScreenAwake.set(on, for: id) }
+            .onDisappear { ScreenAwake.set(false, for: id) }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
                 isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             }
     }
+}
 
-    private func set(_ on: Bool) {
+/// 화면을 켜 두려는 곳을 모두 기억한다. 탭을 바꾸면 새 화면이 나타난 뒤 옛 화면이 사라지므로, 마지막 하나가 사라질 때만 끈다.
+@MainActor
+enum ScreenAwake {
+    private static var holders: Set<UUID> = []
+    #if os(macOS)
+    private static var activity: (any NSObjectProtocol)?
+    #endif
+
+    static func set(_ on: Bool, for id: UUID) {
+        if on { holders.insert(id) } else { holders.remove(id) }
+        let isOn = !holders.isEmpty
         #if os(iOS)
-        UIApplication.shared.isIdleTimerDisabled = on
+        UIApplication.shared.isIdleTimerDisabled = isOn
         #else
-        if on, activity == nil {
+        if isOn, activity == nil {
             activity = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "비행 중")
-        } else if !on, let current = activity {
+        } else if !isOn, let current = activity {
             ProcessInfo.processInfo.endActivity(current)
             activity = nil
         }

@@ -37,7 +37,7 @@ private struct RunPicker: View {
             VStack(alignment: .leading, spacing: Theme.Space.s3) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("루틴 실행")
-                        .font(Theme.font(.largeTitle, .medium))
+                        .font(Theme.font(.largeTitle, .semibold))
                         .accessibilityAddTraits(.isHeader)
                     Text("남은 습관을 하나씩 차례로 합니다. 습관마다 걸리는 시간은 습관 고치기에서 정합니다.")
                         .foregroundStyle(Theme.Colors.textSecondary)
@@ -62,7 +62,7 @@ private struct RunPicker: View {
     private func row(_ source: RunModel.Source) -> some View {
         HStack(spacing: Theme.Space.s3) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(source.title).font(Theme.font(.rowTitle, .medium))
+                Text(source.title).font(Theme.font(.rowTitle, .semibold))
                 Text(source.steps.isEmpty ? "모두 마쳤습니다" : "\(source.steps.map(\.title).joined(separator: ", "))")
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.Colors.textSecondary)
@@ -77,7 +77,7 @@ private struct RunPicker: View {
                 model.start(source)
             } label: {
                 Text("시작")
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
                     .padding(.horizontal, Theme.Space.s3)
                     .frame(minHeight: FlightMetrics.target)
                     .contentShape(Rectangle())
@@ -134,7 +134,7 @@ private struct RunningView: View {
                 if showsStrip { strip }
                 Spacer(minLength: 0)
                 Text(step.title)
-                    .font(Theme.font(.largeTitle, .medium))
+                    .font(Theme.font(.largeTitle, .semibold))
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 if !step.cue.isEmpty { Text(step.cue).foregroundStyle(Theme.Colors.textSecondary) }
@@ -169,7 +169,7 @@ private struct RunningView: View {
                 .stroke(isOver ? Theme.Colors.statusMissed : Theme.Colors.accent, style: StrokeStyle(lineWidth: Theme.Space.s1, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text(text)
-                .font(Theme.font(.timer, .medium))
+                .font(Theme.font(.timer, .semibold))
                 .monospacedDigit()
                 .foregroundStyle(isOver ? Theme.Colors.statusMissed : Theme.Colors.textPrimary)
         }
@@ -200,7 +200,7 @@ private struct StepList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(run.title)
-                .font(Theme.font(.popoverTitle, .medium))
+                .font(Theme.font(.popoverTitle, .semibold))
                 .accessibilityAddTraits(.isHeader)
             Text("\(run.doneCount)/\(run.steps.count) 달성")
                 .foregroundStyle(Theme.Colors.textSecondary)
@@ -209,7 +209,7 @@ private struct StepList: View {
                 HStack(spacing: Theme.Space.s3) {
                     StatusMark(status: isDone(step) ? .done : .empty, progress: part(step))
                     Text(step.title)
-                        .font(Theme.font(.rowTitle, index == run.index ? .medium : .regular))
+                        .font(Theme.font(.rowTitle, index == run.index ? .semibold : .regular))
                         .lineLimit(2)
                     Spacer(minLength: Theme.Space.s2)
                     time(step)
@@ -270,7 +270,7 @@ private struct RunResultView: View {
             VStack(spacing: Theme.Space.s4) {
                 VStack(spacing: Theme.Space.s1) {
                     Text(run.totalSeconds == 0 ? "모두 넘겼습니다" : "\(Josa.eulReul(run.title)) 마쳤습니다")
-                        .font(Theme.font(.largeTitle, .medium))
+                        .font(Theme.font(.largeTitle, .semibold))
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
                     Text("\(run.steps.count)개 중 \(run.doneCount)개 달성, \(RunText.clock(run.totalSeconds)) 걸림")

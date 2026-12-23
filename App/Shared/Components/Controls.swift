@@ -2,7 +2,7 @@ import DoloopCore
 import SwiftUI
 
 /// 습관 상태 버튼. 빈칸(테두리), 달성(채운 원과 체크), 쉼(쉼 색 테두리와 가로줄), 건너뜀(점선 테두리).
-/// 하루 여러 번 하는 습관은 빈칸 테두리 위에 한 만큼 달성 색 호를 그린다.
+/// 하루 여러 번 하는 습관은 빈칸 테두리 위에 한 만큼 강조색 호를 그린다.
 struct StatusMark: View {
     let status: RoutineStatus
     /// 0~1. 하루 횟수 중 한 비율.
@@ -16,14 +16,14 @@ struct StatusMark: View {
                 Circle()
                     .inset(by: Theme.Line.focusRing / 2)
                     .trim(from: 0, to: progress)
-                    .stroke(Theme.Colors.statusDone, lineWidth: Theme.Line.focusRing)
+                    .stroke(Theme.Colors.accent, lineWidth: Theme.Line.focusRing)
                     .rotationEffect(.degrees(-90))
             }
             switch status {
             case .done:
                 Image(systemName: "checkmark")
-                    .font(.system(size: Theme.Size.controlMark, weight: .medium))
-                    .foregroundStyle(Theme.Colors.onStatus)
+                    .font(.system(size: Theme.Size.controlMark, weight: .semibold))
+                    .foregroundStyle(Theme.Colors.onAccent)
                     .accessibilityHidden(true)
             case .rest:
                 Capsule()
@@ -37,13 +37,13 @@ struct StatusMark: View {
     }
 
     private var fill: Color {
-        status == .done ? Theme.Colors.statusDone : Theme.Colors.bgPane
+        status == .done ? Theme.Colors.accent : Theme.Colors.bgPane
     }
 
     private var stroke: Color {
         switch status {
         case .empty: Theme.Colors.borderStrong
-        case .done: Theme.Colors.statusDone
+        case .done: Theme.Colors.accent
         case .rest: Theme.Colors.statusRest
         case .skipped: Theme.Colors.statusSkipped
         }
@@ -57,13 +57,13 @@ struct CheckMark: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: Theme.Radius.control)
-                .fill(isDone ? Theme.Colors.statusDone : Theme.Colors.bgPane)
+                .fill(isDone ? Theme.Colors.accent : Theme.Colors.bgPane)
             RoundedRectangle(cornerRadius: Theme.Radius.control)
-                .strokeBorder(isDone ? Theme.Colors.statusDone : Theme.Colors.borderStrong, lineWidth: Theme.Line.focusRing)
+                .strokeBorder(isDone ? Theme.Colors.accent : Theme.Colors.borderStrong, lineWidth: Theme.Line.focusRing)
             if isDone {
                 Image(systemName: "checkmark")
-                    .font(.system(size: Theme.Size.controlMark, weight: .medium))
-                    .foregroundStyle(Theme.Colors.onStatus)
+                    .font(.system(size: Theme.Size.controlMark, weight: .semibold))
+                    .foregroundStyle(Theme.Colors.onAccent)
                     .accessibilityHidden(true)
             }
         }
@@ -166,7 +166,7 @@ struct WeightDot: View {
     }
 }
 
-/// 마감 표시. 이틀 안에 다가오면 붉게 강조한다.
+/// 마감 표시. 이틀 안에 다가오면 굵게, 지나면 붉게 보인다.
 struct DueBadge: View {
     let dueDay: LogicalDay
     let today: LogicalDay
@@ -175,10 +175,12 @@ struct DueBadge: View {
     var body: some View {
         let left = dueDay.days(since: today)
         Text(left == 0 ? "오늘" : left > 0 ? "D-\(left)" : "\(-left)일 지남")
-            .font(Theme.font(.caption, left <= 2 && !isDone ? .medium : .regular))
-            .foregroundStyle(left <= 2 && !isDone ? Theme.Colors.statusMissed : Theme.Colors.textSecondary)
+            .font(Theme.font(.caption, left <= 2 && !isDone ? .semibold : .regular))
+            .foregroundStyle(isDone || left > 2 ? Theme.Colors.textSecondary : left < 0 ? Theme.Colors.statusMissed : Theme.Colors.textPrimary)
             .padding(.horizontal, Theme.Space.s2)
-            .frame(height: Theme.Size.badge)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minHeight: Theme.Size.badge)
             .background(Theme.Colors.bgWindow, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
     }
 }
@@ -211,7 +213,7 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Theme.font(.body, isOn ? .medium : .regular))
+                .font(Theme.font(.body, isOn ? .semibold : .regular))
                 .foregroundStyle(isOn ? Theme.Colors.onAccent : Theme.Colors.textSecondary)
                 .padding(.horizontal, Theme.Space.s3)
                 .frame(minHeight: Theme.Size.chip)

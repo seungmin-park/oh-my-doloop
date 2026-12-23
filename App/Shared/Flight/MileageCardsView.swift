@@ -114,7 +114,7 @@ struct MileageCardFace: View {
             if isLocked { Theme.Colors.bgWindow } else { MileagePattern(card: card) }
             VStack(alignment: .leading, spacing: 0) {
                 if isLocked { Image(systemName: "lock").accessibilityLabel("잠김") }
-                Text(card.title).font(Theme.font(.screenTitle, .medium))
+                Text(card.title).font(Theme.font(.screenTitle, .semibold))
                 Text(card == .firstFlight ? "첫 착륙" : FlightText.km(card.thresholdKm)).font(Theme.font(.body))
             }
             .foregroundStyle(isLocked ? Theme.Colors.textSecondary : Theme.Colors.onStatus)

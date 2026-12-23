@@ -8,23 +8,46 @@ struct TaskListView: View {
     let onOpen: (String) -> Void
     var isCompact = false
     @State private var confirmEmpty = false
+    @State private var adding = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
+                    if !isCompact { header }
                     content
                 }
                 .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
                 .padding(.vertical, Theme.Space.s4)
             }
-            if canAdd {
+            if canAdd, !isCompact {
                 QuickAddField(prompt: addPrompt) { model.addTask($0) }
-                    .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
+                    .padding(.horizontal, Theme.Space.s5)
             }
         }
         .background(Theme.Colors.bgPane)
+        #if os(iOS)
+        .navigationTitle(model.placeTitle)
+        .toolbar {
+            if model.place == .trash {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("휴지통 비우기", systemImage: "trash.slash") { confirmEmpty = true }
+                        .disabled(model.trashItems.isEmpty)
+                }
+            }
+            if canAdd {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("추가", systemImage: "plus") { adding = true }
+                        .tint(Theme.Colors.textPrimary)
+                    Menu("더 보기", systemImage: "ellipsis") {
+                        Toggle("무게로 묶기", systemImage: "square.grid.2x2", isOn: $model.groupByWeight)
+                    }
+                    .tint(Theme.Colors.textPrimary)
+                }
+            }
+        }
+        .sheet(isPresented: $adding) { QuickAddSheet(prompt: addPrompt, hint: "입력을 마치면 바로 이어서 적을 수 있습니다.") { model.addTask($0) } }
+        #endif
         .confirmationDialog("휴지통을 비울까요?", isPresented: $confirmEmpty, titleVisibility: .visible) {
             Button("\(model.trashItems.count)개 영구 삭제", role: .destructive) { model.emptyTrash() }
         } message: {
@@ -49,7 +72,7 @@ struct TaskListView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
             Text(model.placeTitle)
-                .font(Theme.font(.largeTitle, .medium))
+                .font(Theme.font(.largeTitle, .semibold))
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
@@ -84,7 +107,7 @@ struct TaskListView: View {
 
     @ViewBuilder private var open: some View {
         if model.placeTasks.isEmpty {
-            empty("남은 일이 없습니다.")
+            empty("남은 일이 없습니다", "tray")
         }
         ForEach(Array(model.placeSections.enumerated()), id: \.offset) { _, section in
             if let title = section.title {
@@ -100,7 +123,7 @@ struct TaskListView: View {
 
     @ViewBuilder private var completed: some View {
         if model.completedTasks.isEmpty {
-            empty("끝낸 일이 아직 없습니다.")
+            empty("끝낸 일이 아직 없습니다", "checkmark.circle")
         }
         let days = Array(Dictionary(grouping: model.completedTasks, by: \.day).keys).sorted(by: >)
         ForEach(days, id: \.self) { day in
@@ -119,7 +142,7 @@ struct TaskListView: View {
             .foregroundStyle(Theme.Colors.textTertiary)
             .padding(.bottom, Theme.Space.s2)
         if model.trashItems.isEmpty {
-            empty("휴지통이 비어 있습니다.")
+            empty("휴지통이 비어 있습니다", "trash")
         }
         ForEach(model.trashItems) { item in
             HStack(spacing: Theme.Space.s3) {
@@ -217,7 +240,7 @@ struct TaskListView: View {
     private func sectionTitle(_ title: String, count: Int?) -> some View {
         HStack {
             Text(title)
-                .font(Theme.font(.body, .medium))
+                .font(Theme.font(.body, .semibold))
                 .foregroundStyle(Theme.Colors.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             if let count {
@@ -230,10 +253,9 @@ struct TaskListView: View {
         .padding(.bottom, Theme.Space.s1)
     }
 
-    private func empty(_ text: String) -> some View {
-        Text(text)
-            .foregroundStyle(Theme.Colors.textTertiary)
-            .padding(.top, Theme.Space.s3)
+    private func empty(_ text: String, _ icon: String) -> some View {
+        ContentUnavailableView(text, systemImage: icon)
+            .padding(.top, Theme.Space.s5)
     }
 
     private var divider: some View {
@@ -268,8 +290,8 @@ struct OverdueSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text("지난 일")
-                        .font(Theme.font(.body, .medium))
-                        .foregroundStyle(Theme.Colors.statusMissed)
+                        .font(Theme.font(isCompact ? .caption : .body, .semibold))
+                        .foregroundStyle(Theme.Colors.textSecondary)
                         .accessibilityAddTraits(.isHeader)
                     Text("\(items.count)")
                         .font(Theme.font(.caption))
@@ -277,12 +299,12 @@ struct OverdueSection: View {
                     Spacer()
                     Button("모두 오늘로") { model.moveOverdueToToday() }
                         .buttonStyle(.plain)
-                        .font(Theme.font(.body, .medium))
+                        .font(Theme.font(isCompact ? .caption : .body, .semibold))
                         .foregroundStyle(Theme.Colors.accent)
                 }
                 .padding(.bottom, Theme.Space.s1)
                 ForEach(items) { item in
-                    HStack(spacing: Theme.Space.s3) {
+                    HStack(spacing: isCompact ? Theme.Space.s2 : Theme.Space.s3) {
                         ItemControl(item: item) { model.toggle(item.id) }
                         RowBody(item: item, today: model.today, isSelected: !isCompact && model.selection == item.id)
                             .onTapGesture { onOpen(item.id) }

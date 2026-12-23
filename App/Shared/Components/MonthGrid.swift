@@ -86,7 +86,7 @@ struct MonthGrid: View {
         VStack(spacing: Theme.Space.s2) {
             HStack {
                 Text("\(String(month.year))년 \(month.month)월")
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { month = MonthMath.previousMonth(month) } label: {
@@ -125,7 +125,7 @@ struct MonthGrid: View {
         let label = [DayText.long(day), info.name].compactMap { $0 }.joined(separator: ", ")
         let content = VStack(spacing: Theme.Space.s1) {
             Text("\(day.day)")
-                .font(Theme.font(.caption, isToday ? .medium : .regular))
+                .font(Theme.font(.caption, isToday ? .semibold : .regular))
                 .foregroundStyle(isToday ? Theme.Colors.textPrimary : day > today ? Theme.Colors.textTertiary : Theme.Colors.textSecondary)
             Circle()
                 .fill(info.color ?? .clear)

@@ -32,7 +32,7 @@ struct RoutineSettingsView: View {
             HStack {
                 Spacer()
                 Text("루틴 설정")
-                    .font(Theme.font(.popoverTitle, .medium))
+                    .font(Theme.font(.popoverTitle, .semibold))
                 Spacer()
                 Button("닫기", action: onClose)
                     .keyboardShortcut(.cancelAction)
@@ -173,7 +173,7 @@ struct RoutineSettingsView: View {
     private func heading(_ title: String, note: String) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             Text(title)
-                .font(Theme.font(.body, .medium))
+                .font(Theme.font(.body, .semibold))
                 .foregroundStyle(Theme.Colors.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             Text(note)
@@ -215,7 +215,7 @@ struct RoutineSettingsView: View {
     private func addRow(_ prompt: String, text: Binding<String>, add: @escaping (String) -> Void) -> some View {
         HStack(spacing: Theme.Space.s3) {
             Image(systemName: "plus")
-                .font(.system(size: Theme.Icon.row, weight: .medium))
+                .font(.system(size: Theme.Icon.row, weight: .semibold))
                 .foregroundStyle(Theme.Colors.accent)
                 .accessibilityHidden(true)
             TextField("", text: text, prompt: Text(prompt).foregroundStyle(Theme.Colors.textTertiary))

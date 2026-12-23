@@ -5,8 +5,8 @@ options:
   bundleIdPrefix: app.ohmydoloop
   developmentLanguage: ko
   deploymentTarget:
-    macOS: "14.0"
-    iOS: "17.0"
+    macOS: "26.0"
+    iOS: "26.1"
 configFiles:
   Debug: Config/Base.xcconfig
   Release: Config/Base.xcconfig
@@ -70,6 +70,7 @@ targets:
       - App/Shared/TodayModel+Calendar.swift
       - App/Shared/Flight/FlightModel.swift
       - App/Shared/TextDraft.swift
+      - App/Shared/PhoneNavigation.swift
       - App/Shared/Run/RoutineRun.swift
       - App/Shared/Run/RunModel.swift
       - App/Shared/TodayModel+Closing.swift

@@ -215,7 +215,7 @@ struct PopoverFrame<Content: View>: View {
         // 스크롤을 두면 고른 내용이 늘어도 팝오버가 처음 높이에 머물러 저장 버튼이 가려진다. 내용에 맞춰 키운다.
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
             Text(title)
-                .font(Theme.font(.popoverTitle, .medium))
+                .font(Theme.font(.popoverTitle, .semibold))
                 .accessibilityAddTraits(.isHeader)
             content
             HStack(spacing: Theme.Space.s3) {
@@ -224,7 +224,7 @@ struct PopoverFrame<Content: View>: View {
                     .keyboardShortcut(.cancelAction)
                 Button("저장", action: onSave)
                     .keyboardShortcut(.defaultAction)
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.Colors.accent)
@@ -282,7 +282,7 @@ struct WeekdayPicker: View {
                         if isOn { selection.remove(weekday) } else { selection.insert(weekday) }
                     } label: {
                         Text(Self.names[index])
-                            .font(Theme.font(.body, isOn ? .medium : .regular))
+                            .font(Theme.font(.body, isOn ? .semibold : .regular))
                             .foregroundStyle(isOn ? Theme.Colors.onAccent : Theme.Colors.textSecondary)
                             .frame(width: Theme.Size.chip, height: Theme.Size.chip)
                             .background(Circle().fill(isOn ? Theme.Colors.accent : .clear))

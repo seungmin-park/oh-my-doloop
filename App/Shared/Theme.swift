@@ -8,35 +8,44 @@ import AppKit
 
 /// `design/tokens.css`의 값을 같은 이름으로 옮긴 것. 화면과 부품은 여기 값만 쓴다.
 enum Theme {
+    /// 글자와 누르는 곳은 기기마다 기본 크기가 다르다(본문 Mac 13, iPhone 17).
+    static func pick(mac: CGFloat, phone: CGFloat) -> CGFloat {
+        #if os(iOS)
+        phone
+        #else
+        mac
+        #endif
+    }
+
     // MARK: 색 (라이트, 다크)
 
     enum Colors {
         // 배경 세 단계
-        static let bgWindow = Color(light: 0xF5F4F6, dark: 0x201E24)
-        static let bgPane = Color(light: 0xFBFAFC, dark: 0x26242A)
-        static let bgRaised = Color(light: 0xFFFFFF, dark: 0x302D36)
+        static let bgWindow = Color(light: 0xF2F1F0, dark: 0x0E0E11)
+        static let bgPane = Color(light: 0xFFFFFF, dark: 0x17171B)
+        static let bgRaised = Color(light: 0xFFFFFF, dark: 0x26262C)
 
         // 글자
-        static let textPrimary = Color(light: 0x25212A, dark: 0xF0EDF2)
-        static let textSecondary = Color(light: 0x57505E, dark: 0xBDB6C3)
-        static let textTertiary = Color(light: 0x696270, dark: 0xA49DAB)
+        static let textPrimary = Color(light: 0x1A1A1F, dark: 0xF3F2F4)
+        static let textSecondary = Color(light: 0x55545C, dark: 0xB9B7C0)
+        static let textTertiary = Color(light: 0x6B6A73, dark: 0x9F9DA8)
 
         // 선. strong은 체크박스처럼 알아봐야 하는 조작부 테두리에 쓴다.
-        static let border = Color(light: 0xE9E6EB, dark: 0x37343C)
-        static let borderStrong = Color(light: 0x868090, dark: 0x857E8D)
+        static let border = Color(light: 0xE4E3E6, dark: 0x34343B)
+        static let borderStrong = Color(light: 0x85848E, dark: 0x807F8B)
 
         // 강조색은 하나. 주 버튼, 고른 항목, 오늘 날짜, 포커스에 쓴다.
-        static let accent = Color(light: 0x0A6A8F, dark: 0x74C7E6)
-        static let onAccent = Color(light: 0xFFFFFF, dark: 0x0E2630)
-        static let accentSoft = Color(light: 0xE0EEF4, dark: 0x233A44)
+        static let accent = Color(light: 0xBC4025, dark: 0xFF9A78)
+        static let onAccent = Color(light: 0xFFFFFF, dark: 0x3A1408)
+        static let accentSoft = Color(light: 0xFBE9E3, dark: 0x46261C)
 
         // 상태. 신호등과 행 상태가 같은 색을 쓴다. 모양과 함께 표시한다.
         static let statusDone = Color(light: 0x1F7A4D, dark: 0x5CC98F)
         static let statusPartial = Color(light: 0x8F6400, dark: 0xE0B04A)
-        static let statusMissed = Color(light: 0xC2382E, dark: 0xF0806F)
+        static let statusMissed = Color(light: 0xB01E46, dark: 0xFF8098)
         static let statusRest = Color(light: 0x4F6D8F, dark: 0x8FA9C7)
-        static let statusSkipped = Color(light: 0x696270, dark: 0xA49DAB)
-        static let onStatus = Color(light: 0xFFFFFF, dark: 0x201E24)
+        static let statusSkipped = Color(light: 0x6B6A73, dark: 0x9F9DA8)
+        static let onStatus = Color(light: 0xFFFFFF, dark: 0x17171B)
 
         // 목록·루틴 묶음에 정하는 색. 할 일·습관이 따른다.
         static let label1 = Color(light: 0x0A6A8F, dark: 0x74C7E6)
@@ -79,12 +88,12 @@ enum Theme {
     // MARK: 글꼴
 
     enum Weight {
-        case regular, medium
+        case regular, semibold
 
         var postScriptName: String {
             switch self {
             case .regular: "Pretendard-Regular"
-            case .medium: "Pretendard-Medium"
+            case .semibold: "Pretendard-SemiBold"
             }
         }
     }
@@ -95,14 +104,14 @@ enum Theme {
 
         var size: CGFloat {
             switch self {
-            case .caption: 11
-            case .body: 13
-            case .rowTitle: 14
-            case .popoverTitle: 16
-            case .largeTitle: 28
-            case .timer: 48
-            case .screenTitle: 20
-            case .stat: 28
+            case .caption: Theme.pick(mac: 11, phone: 13)
+            case .body: Theme.pick(mac: 13, phone: 17)
+            case .rowTitle: Theme.pick(mac: 14, phone: 17)
+            case .popoverTitle: Theme.pick(mac: 16, phone: 20)
+            case .largeTitle: Theme.pick(mac: 28, phone: 34)
+            case .timer: Theme.pick(mac: 48, phone: 64)
+            case .screenTitle: Theme.pick(mac: 20, phone: 22)
+            case .stat: Theme.pick(mac: 28, phone: 34)
             case .lcd: 28
             case .lcdLarge: 44
             }
@@ -110,14 +119,14 @@ enum Theme {
 
         var lineHeight: CGFloat {
             switch self {
-            case .caption: 16
-            case .body: 20
-            case .rowTitle: 20
-            case .popoverTitle: 24
-            case .largeTitle: 36
-            case .timer: 56
+            case .caption: Theme.pick(mac: 16, phone: 18)
+            case .body: Theme.pick(mac: 20, phone: 24)
+            case .rowTitle: Theme.pick(mac: 20, phone: 24)
+            case .popoverTitle: Theme.pick(mac: 24, phone: 26)
+            case .largeTitle: Theme.pick(mac: 36, phone: 42)
+            case .timer: Theme.pick(mac: 56, phone: 72)
             case .screenTitle: 28
-            case .stat: 36
+            case .stat: Theme.pick(mac: 36, phone: 42)
             case .lcd: 32
             case .lcdLarge: 48
             }
@@ -126,7 +135,7 @@ enum Theme {
         /// 글자 크기 설정(Dynamic Type)을 따라 커지는 기준.
         var relative: Font.TextStyle {
             switch self {
-            case .caption: .caption
+            case .caption: .footnote
             case .body: .body
             case .rowTitle: .body
             case .popoverTitle: .headline
@@ -149,7 +158,7 @@ enum Theme {
 
     /// 앱 번들의 프리텐다드와 Doto를 등록한다. 앱이 켜질 때 한 번 부른다.
     static func registerFonts() {
-        for (name, type) in [("Pretendard-Regular", "otf"), ("Pretendard-Medium", "otf"), ("Doto-Medium", "ttf")] {
+        for (name, type) in [("Pretendard-Regular", "otf"), ("Pretendard-SemiBold", "otf"), ("Doto-Medium", "ttf")] {
             guard let url = Bundle.main.url(forResource: name, withExtension: type) else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
@@ -168,7 +177,7 @@ enum Theme {
     // MARK: 아이콘
 
     enum Icon {
-        static let row: CGFloat = 14
+        static let row: CGFloat = Theme.pick(mac: 14, phone: 17)
         static let sidebar: CGFloat = 20
         static let button: CGFloat = 24
         static let topbar: CGFloat = 28
@@ -177,13 +186,13 @@ enum Theme {
     // MARK: 조작부, 행, 창 구조, 작은 표시
 
     enum Size {
-        static let control: CGFloat = 18
-        static let controlMark: CGFloat = 9
-        static let widthRestMark: CGFloat = 8
-        static let chip: CGFloat = 28
-        static let rowList: CGFloat = 38
-        static let rowListTwoLine: CGFloat = 58
-        static let rowSidebar: CGFloat = 32
+        static let control: CGFloat = Theme.pick(mac: 18, phone: 24)
+        static let controlMark: CGFloat = Theme.pick(mac: 9, phone: 12)
+        static let widthRestMark: CGFloat = Theme.pick(mac: 8, phone: 10)
+        static let chip: CGFloat = Theme.pick(mac: 28, phone: 36)
+        static let rowList: CGFloat = Theme.pick(mac: 38, phone: 52)
+        static let rowListTwoLine: CGFloat = Theme.pick(mac: 58, phone: 64)
+        static let rowSidebar: CGFloat = Theme.pick(mac: 32, phone: 44)
         static let rowCommand: CGFloat = 40
 
         static let topbar: CGFloat = 48
@@ -193,14 +202,18 @@ enum Theme {
         static let tabbar: CGFloat = 56
 
         static let dot: CGFloat = 6
-        static let badge: CGFloat = 20
-        static let day: CGFloat = 28
+        static let badge: CGFloat = Theme.pick(mac: 20, phone: 24)
+        static let day: CGFloat = Theme.pick(mac: 28, phone: 36)
         static let nowDot: CGFloat = 10
         static let sheetHandle: CGFloat = 36
         static let touch: CGFloat = 44
+        static let sheetAdd: CGFloat = 140
 
-        static let widthPeriod: CGFloat = 40
-        static let widthWeek: CGFloat = 300
+        /// 큰 버튼 안 글자의 높이. 버튼 여백을 더해 iPhone에서 50 안팎이 된다.
+        static let buttonLabel: CGFloat = Theme.pick(mac: 18, phone: 34)
+
+        static let widthPeriod: CGFloat = Theme.pick(mac: 40, phone: 44)
+        static let widthWeek: CGFloat = Theme.pick(mac: 300, phone: 340)
         static let widthSpine: CGFloat = 2
         static let calendarSlot: CGFloat = 16
         static let calendarSlotPhone: CGFloat = 24
@@ -208,7 +221,7 @@ enum Theme {
         static let widthCalendarPool: CGFloat = 176
 
         static let widthForm: CGFloat = 520
-        static let widthFormLabel: CGFloat = 80
+        static let widthFormLabel: CGFloat = Theme.pick(mac: 80, phone: 96)
 
         // 비행
         static let heightFlightMap: CGFloat = 300
@@ -235,9 +248,9 @@ enum Theme {
     // MARK: 모서리, 선, 움직임
 
     enum Radius {
-        static let control: CGFloat = 4
-        static let row: CGFloat = 6
-        static let raised: CGFloat = 10
+        static let control: CGFloat = Theme.pick(mac: 4, phone: 7)
+        static let row: CGFloat = Theme.pick(mac: 6, phone: 12)
+        static let raised: CGFloat = Theme.pick(mac: 10, phone: 18)
         static let full: CGFloat = 999
     }
 

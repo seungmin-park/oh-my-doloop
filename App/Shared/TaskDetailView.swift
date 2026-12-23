@@ -66,7 +66,7 @@ struct TaskDetailView: View {
                 .accessibilityLabel(detail.isDone ? "완료됨, 되돌리기" : "완료")
             TextField("", text: $title.text, prompt: Text("이름"), axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(Theme.font(.popoverTitle, .medium))
+                .font(Theme.font(.popoverTitle, .semibold))
                 .focused($focus, equals: .title)
                 .onSubmit { commit(.title) }
                 .accessibilityLabel("이름")
@@ -330,7 +330,7 @@ private struct Section<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(title)
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()

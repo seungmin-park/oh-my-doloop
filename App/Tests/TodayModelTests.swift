@@ -278,6 +278,40 @@ struct TaskPlacesTests {
         #expect(model.tasks[id]?.weight == .light)
     }
 
+    @Test("iPhone에서 탭을 바꾸고 돌아와도 들어가 있던 목록에 할 일을 더한다")
+    func phoneNavigation() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let list = try #require(model.createList("집안일"))
+        var navigation = PhoneNavigation()
+        #expect(navigation.place == .today)
+
+        func follow(_ change: (inout PhoneNavigation) -> Void) {
+            change(&navigation)
+            model.show(place: navigation.place)
+        }
+        follow { $0.tab = .lists }
+        #expect(model.place == .inbox)
+        follow { $0.listPath = [.list(list.id)] }
+        #expect(model.place == .list(list.id))
+        follow { $0.tab = .flight }
+        #expect(model.place == .flight)
+        follow { $0.tab = .lists }
+        #expect(model.addTask("빨래"))
+        #expect(model.listCounts[list.id] == 1)
+        follow { $0.listPath = [] }
+        #expect(model.addTask("우유 사기"))
+        #expect(model.listCounts[""] == 1)
+
+        follow { $0.tab = .today; $0.todayPath = [.run] }
+        #expect(model.place == .run)
+        follow { $0.tab = .calendar }
+        #expect(model.place == .calendar)
+        follow { $0.tab = .today }
+        #expect(model.place == .run)
+        follow { $0.todayPath = [] }
+        #expect(model.place == .today)
+    }
+
     @Test("태그 화면에서 더한 일에는 그 태그가 붙고, 지운 일은 휴지통에 보인다")
     func tagAndTrash() throws {
         let model = try makeModel(Clock("2026-11-23 10:00"))

@@ -20,6 +20,9 @@ struct SeatView: View {
                 next.padding(.horizontal, Theme.Space.s4).padding(.bottom, Theme.Space.s3)
             }
         }
+        #if os(iOS)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        #endif
     }
 
     private var subtitle: String {
@@ -77,7 +80,7 @@ struct SeatView: View {
         let color = Theme.Colors.label(model.color(of: model.links))
         return Button { model.pick(seat: id) } label: {
             Text(isOn ? id : "")
-                .font(Theme.font(.body, .medium))
+                .font(Theme.font(.body, .semibold))
                 .foregroundStyle(Theme.Colors.onStatus)
                 .frame(width: Theme.Size.seat, height: Theme.Size.seat)
                 .background(isOn ? color : .clear, in: shape)
@@ -93,7 +96,7 @@ struct SeatView: View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             if let seat = model.seat {
                 Text("\(seat)에서 할 일")
-                    .font(Theme.font(.popoverTitle, .medium))
+                    .font(Theme.font(.popoverTitle, .semibold))
                     .accessibilityAddTraits(.isHeader)
                 if model.choices.isEmpty {
                     Text("오늘 남은 할 일과 습관이 없습니다. 연결하지 않고 비행해도 됩니다.").foregroundStyle(Theme.Colors.textSecondary)
@@ -133,7 +136,7 @@ private struct LabelChip: View {
                     .foregroundStyle(Theme.Colors.label(choice.color))
                     .accessibilityHidden(true)
                 Text(choice.title)
-                    .font(Theme.font(.body, isOn ? .medium : .regular))
+                    .font(Theme.font(.body, isOn ? .semibold : .regular))
                     .lineLimit(1)
             }
             .padding(.horizontal, Theme.Space.s3)
@@ -173,11 +176,14 @@ struct BoardingView: View {
             .defaultScrollAnchor(.center)
             .background(Theme.Colors.mapSea)
             if !FlightMetrics.actionOnTop {
-                VStack(spacing: Theme.Space.s1) { actions }
+                VStack(spacing: Theme.Space.s2) { actions }
                     .padding(.horizontal, Theme.Space.s4)
                     .padding(.vertical, Theme.Space.s3)
             }
         }
+        #if os(iOS)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        #endif
     }
 
     @ViewBuilder private var actions: some View {
@@ -331,11 +337,11 @@ struct TakeoffView: View {
                 .foregroundStyle(Theme.Colors.accent)
                 .accessibilityHidden(true)
             Text("\(Josa.euro(model.destination?.airport.city ?? "")) 떠날 준비가 됐습니다")
-                .font(Theme.font(.largeTitle, .medium))
+                .font(Theme.font(.largeTitle, .semibold))
                 .accessibilityAddTraits(.isHeader)
             Text("\(DurationText.text(model.destination?.minutes ?? 0)) 동안 \(model.links.isEmpty ? "한 가지에만" : "‘\(model.summary(of: model.links))’에만") 집중하세요.")
                 .foregroundStyle(Theme.Colors.textSecondary)
-            VStack(spacing: Theme.Space.s1) {
+            VStack(spacing: Theme.Space.s2) {
                 PrimaryButton(title: "이륙") {
                     ReminderScheduler.shared.requestPermission(then: model.store, flights: model)
                     model.takeOff()
@@ -343,10 +349,13 @@ struct TakeoffView: View {
                 }
                 SecondaryButton(title: "탑승권으로 돌아가기") { model.go(.pass) }
             }
-            .frame(maxWidth: Theme.Size.widthPopover)
+            .frame(maxWidth: Theme.Size.widthDetail)
             .padding(.top, Theme.Space.s3)
         }
         .multilineTextAlignment(.center)
         .padding(Theme.Space.s5)
+        #if os(iOS)
+        .toolbarVisibility(.hidden, for: .tabBar, .navigationBar)
+        #endif
     }
 }

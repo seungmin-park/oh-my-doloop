@@ -82,13 +82,13 @@ struct FlightResultView: View {
                 }
                 if let card = model.newCards.last {
                     MileageCardFace(card: card)
-                    Text("새 카드가 열렸습니다: \(card.title)").font(Theme.font(.rowTitle, .medium))
+                    Text("새 카드가 열렸습니다: \(card.title)").font(Theme.font(.rowTitle, .semibold))
                 }
                 PrimaryButton(title: "다음 비행 준비") { model.prepareNext() }
                 SecondaryButton(title: "비행 기록 보기", tint: Theme.Colors.accent) { model.openLog() }
             } else {
                 Text("비행을 그만뒀습니다")
-                    .font(Theme.font(.largeTitle, .medium))
+                    .font(Theme.font(.largeTitle, .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Text("\(FlightText.duration(progress.flownSeconds)) 비행했습니다. \(progress.flownSeconds < FlightRules.minimumLoggedSeconds ? "5분이 안 돼 비행 기록에는 나오지 않습니다." : "비행 기록에 포기로 남습니다.")")
                     .foregroundStyle(Theme.Colors.textSecondary)
@@ -111,7 +111,7 @@ private struct ArrivalHeading: View {
                 .font(Theme.lcd(.lcdLarge))
                 .accessibilityHidden(true)
             Text("\(model.city(flight.destination))에 도착했습니다")
-                .font(Theme.font(.largeTitle, .medium))
+                .font(Theme.font(.largeTitle, .semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             Text([

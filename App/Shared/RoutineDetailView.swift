@@ -29,7 +29,7 @@ struct RoutineDetailView: View {
         let version = occurrence.version
         HStack(alignment: .firstTextBaseline) {
             Text(version.title)
-                .font(Theme.font(.popoverTitle, .medium))
+                .font(Theme.font(.popoverTitle, .semibold))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if let onClose {
@@ -88,7 +88,7 @@ struct RoutineDetailView: View {
     @ViewBuilder private func streak(_ streak: Streak) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             Text("\(streak.count)일")
-                .font(Theme.font(.stat, .medium))
+                .font(Theme.font(.stat, .semibold))
                 .foregroundStyle(Theme.Colors.textPrimary)
             Text("연속 기록 · 방패 \(streak.shields)개 · 최고 \(streak.best)일")
                 .foregroundStyle(Theme.Colors.textSecondary)

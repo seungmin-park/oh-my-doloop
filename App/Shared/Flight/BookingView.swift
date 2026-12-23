@@ -12,7 +12,7 @@ struct BookingView: View {
                 FlightHeader(title: origin.city == origin.name ? origin.city : "\(origin.city) \(origin.name)", subtitle: "지금 있는 공항") {
                     Button("비행 기록") { model.openLog() }
                         .buttonStyle(.plain)
-                        .foregroundStyle(Theme.Colors.accent)
+                        .foregroundStyle(FlightMetrics.actionOnTop ? Theme.Colors.accent : Theme.Colors.textPrimary)
                         .frame(minHeight: FlightMetrics.target)
                     if FlightMetrics.actionOnTop { next.padding(.leading, Theme.Space.s3) }
                 }
@@ -69,15 +69,13 @@ struct BookingView: View {
                         in: model.minimumMinutes...model.maximumMinutes,
                         step: FlightModel.step
                     )
-                    .font(Theme.font(.popoverTitle, .medium))
+                    .font(Theme.font(.popoverTitle, .semibold))
                     if let destination = model.destination { row(destination) }
                     SecondaryButton(title: "다른 곳 뽑기", tint: Theme.Colors.accent) { model.draw() }
                     Spacer(minLength: 0)
                 }
             case .search:
-                TextField("도시나 공항 이름", text: $model.query)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
+                SearchBox(prompt: "도시나 공항 이름", text: $model.query)
                 list(model.found, empty: model.query.isEmpty ? "도시, 공항 이름, 코드로 찾습니다." : "찾는 공항이 없습니다. 영어 이름으로도 찾아보세요.")
             }
         }
@@ -125,7 +123,7 @@ struct TimeRuler: View {
                     Spacer(minLength: 0)
                     if range.contains(value) {
                         Text("\(value)분")
-                            .font(Theme.font(offset == 0 ? .popoverTitle : .body, offset == 0 ? .medium : .regular))
+                            .font(Theme.font(offset == 0 ? .popoverTitle : .body, offset == 0 ? .semibold : .regular))
                             .foregroundStyle(offset == 0 ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
                             .monospacedDigit()
                             .fixedSize()
