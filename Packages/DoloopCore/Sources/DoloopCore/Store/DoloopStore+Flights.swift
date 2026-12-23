@@ -170,6 +170,24 @@ extension DoloopStore {
         return recent.reversed().compactMap { visits[$0] }
     }
 
+    /// 착륙한 비행의 거리를 모두 더한 값.
+    public func mileage() throws -> Mileage {
+        let flights = try dbQueue.read { db in try Self.fetchFlights(db) }
+        return Mileage(totalKm: flights.reduce(0) { $0 + ($1.landingOrder == nil ? 0 : $1.distanceKm) })
+    }
+
+    /// 탑승 준비 화면의 배경으로 고른 카드. 두 기기가 같은 값을 쓰도록 동기화한다.
+    public func homeCard() throws -> MileageCard? {
+        let text = try dbQueue.read { db in try String.fetchOne(db, sql: "SELECT value FROM setting WHERE id = 'home_card'") }
+        return text.flatMap(Int.init).flatMap(MileageCard.init(rawValue:))
+    }
+
+    public func setHomeCard(_ card: MileageCard?) throws {
+        try write { db, log in
+            try log.apply(db, .setting, id: "home_card", fields: ["value": (card.map { String($0.rawValue) } ?? "").databaseValue])
+        }
+    }
+
     /// 지금 있는 공항 코드. 비행한 적이 없으면 `nil`이고, 첫 출발지는 사용자가 고른다.
     /// 공항 목록이 바뀌어 목록에 없는 코드일 수도 있다. 그때도 출발지를 새로 고른다.
     public func currentAirport() throws -> String? {

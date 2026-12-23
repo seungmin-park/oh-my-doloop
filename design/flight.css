@@ -206,11 +206,11 @@
 .globe__sea { fill: var(--color-globe-sea); }
 .globe__land { fill: var(--color-globe-land); }
 .globe__route { fill: none; stroke: var(--color-globe-route); stroke-linecap: round; stroke-width: 1.8; }
-/* 색 항로는 바탕색 테두리를 둘러 육지·바다와 떼어 놓는다. */
-.globe__casing { fill: none; stroke: var(--color-bg-raised); stroke-linecap: round; stroke-linejoin: round; stroke-width: 5; }
+/* 항로마다 테두리를 둘러 육지·바다와 떼어 놓는다. 색 항로는 바탕색을 쓴다. */
+.globe__casing--tint { --casing: var(--color-bg-raised); }
+.globe__casing { fill: none; stroke: var(--casing, var(--color-globe-casing)); stroke-linecap: round; stroke-linejoin: round; stroke-width: 5; }
 .globe--mono .globe__sea { fill: var(--color-globe-mono-sea); }
 .globe--mono .globe__land { fill: var(--color-globe-mono-land); }
-.globe--mono .globe__route { stroke: var(--color-text-primary); }
 .globe-side { display: grid; gap: var(--space-4); width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .cloud { animation-play-state: paused; }

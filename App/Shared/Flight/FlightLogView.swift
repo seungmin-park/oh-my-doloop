@@ -2,19 +2,21 @@ import DoloopCore
 import MapKit
 import SwiftUI
 
-/// 비행 기록과 방문한 공항. 넓으면 목록 옆에 상세를, 좁으면 시트로 상세를 보여 준다.
+/// 비행 기록, 방문한 공항, 지구본, 거리 카드. 비행 기록은 넓으면 목록 옆에 상세를, 좁으면 시트로 상세를 보여 준다.
 struct FlightLogView: View {
     @Bindable var model: FlightModel
     @State private var tab = Tab.flights
     @State private var picked: String?
 
     private enum Tab: CaseIterable {
-        case flights, airports
+        case flights, airports, globe, cards
 
         var title: String {
             switch self {
             case .flights: "비행"
             case .airports: "공항"
+            case .globe: "지구본"
+            case .cards: "카드"
             }
         }
     }
@@ -22,12 +24,10 @@ struct FlightLogView: View {
     var body: some View {
         VStack(spacing: 0) {
             FlightHeader(title: "비행 기록", subtitle: "\(model.log.count)편", onBack: { model.closeLog() }) {
-                Picker("비행 기록 보기", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                if FlightMetrics.actionOnTop { tabs.fixedSize() }
+            }
+            if !FlightMetrics.actionOnTop {
+                tabs.padding(.horizontal, Theme.Space.s4).padding(.bottom, Theme.Space.s3)
             }
             GeometryReader { box in
                 let isWide = box.size.width >= Theme.Size.widthForm + Theme.Size.widthPopover
@@ -64,9 +64,21 @@ struct FlightLogView: View {
                     }
                 case .airports:
                     AirportVisitsView(model: model)
+                case .globe:
+                    GlobeView(model: model)
+                case .cards:
+                    MileageCardsView(model: model)
                 }
             }
         }
+    }
+
+    private var tabs: some View {
+        Picker("비행 기록 보기", selection: $tab) {
+            ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
     /// 넓으면 고른 것이 없을 때 첫 비행을 보여 준다.

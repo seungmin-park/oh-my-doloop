@@ -62,8 +62,19 @@ final class FlightModel {
     /// 끝난 비행. 최근 이륙부터다.
     private(set) var log: [Flight] = []
     private(set) var visits: [AirportVisit] = []
+    /// 누적 비행 거리와 열린 카드.
+    private(set) var mileage = Mileage(totalKm: 0)
+    /// 탑승 준비 화면의 배경으로 고른 카드.
+    private(set) var homeCard: MileageCard?
+    /// 방금 착륙하면서 새로 열린 카드.
+    private(set) var newCards: [MileageCard] = []
     var logFilter: LogFilter = .all
     var logOldestFirst = false
+
+    struct RouteLegendEntry: Hashable {
+        let name: String
+        let color: Int?
+    }
 
     enum LogFilter: CaseIterable, Hashable {
         case all, done, skipped, abandoned
@@ -103,6 +114,8 @@ final class FlightModel {
         if let code = try today.store.currentAirport(), let airport = airports.airport(code), airport != origin {
             depart(from: airport)
         }
+        mileage = try today.store.mileage()
+        homeCard = try today.store.homeCard()
         if showingLog { try loadLog() }
         // 그 사이 지웠거나 끝낸 항목은 연결에서 뺀다.
         if active == nil, today.isToday {
@@ -245,6 +258,43 @@ final class FlightModel {
         visits = try today.store.airportVisits()
     }
 
+    /// 지구본에 그리는 비행. 포기한 비행은 도착하지 않았으므로 뺀다.
+    var flownRoutes: [Flight] {
+        let now = today.currentTime()
+        return log.filter { $0.progress(at: now).phase != .abandoned }
+    }
+
+    /// 지구본의 항로. 같은 두 공항 사이는 왕복이나 여러 번 난 비행도 한 줄이고, 가장 최근 비행의 색을 쓴다.
+    var globeRoutes: [Flight] {
+        var seen: Set<Set<String>> = []
+        return flownRoutes.sorted { $0.takeoffAt > $1.takeoffAt }.filter { seen.insert([$0.origin, $0.destination]).inserted }
+    }
+
+    func setHomeCard(_ card: MileageCard?) {
+        change { try today.store.setHomeCard(card) }
+    }
+
+    /// 항로 색의 범례: 목록·묶음 이름과 색. 첫 연결 항목의 색을 쓰므로 그 항목이 속한 곳이다.
+    /// 이름이 같아도 색이 다르면 따로 보인다.
+    var routeLegend: [RouteLegendEntry] {
+        var seen: Set<RouteLegendEntry> = []
+        return globeRoutes.compactMap { flight in
+            let entry = flight.links.first.map { RouteLegendEntry(name: place(of: $0) ?? "그 밖", color: choice($0).color) } ?? RouteLegendEntry(name: "그 밖", color: nil)
+            return seen.insert(entry).inserted ? entry : nil
+        }
+    }
+
+    private func place(of link: FlightLink) -> String? {
+        switch link.owner {
+        case .task:
+            let list = (try? today.store.task(id: link.ownerID))?.listID
+            return today.lists.first { $0.id == list }?.name
+        case .routine:
+            let group = today.latestVersion(ofRoutine: link.ownerID)?.groupID
+            return today.routineGroups.first { $0.id == group }?.title
+        }
+    }
+
     /// 걸러 내고 정렬한 비행 기록.
     var shownLog: [Flight] {
         let now = today.currentTime()
@@ -278,6 +328,7 @@ final class FlightModel {
         showingLog = false
         finished = nil
         missed = []
+        newCards = []
         resetPlan()
     }
 
@@ -306,6 +357,7 @@ final class FlightModel {
         change {
             finished = try today.store.abandonFlight(id: active.id)
             missed = []
+            newCards = []
         }
     }
 
@@ -316,6 +368,8 @@ final class FlightModel {
             let landed = try today.store.landFlight(id: active.id, outcome, done: done)
             finished = landed.flight
             missed = landed.missed
+            let before = mileage.unlocked
+            newCards = try today.store.mileage().unlocked.filter { !before.contains($0) }
         }
     }
 
