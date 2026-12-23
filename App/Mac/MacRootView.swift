@@ -7,6 +7,8 @@ struct MacRootView: View {
     let sync: SyncController
     @State private var editing: ItemID?
     @State private var showingSync = false
+    /// 항목을 눌렀을 때만 연다. 체크하거나 더하는 것만으로는 열리지 않는다.
+    @State private var showingDetail = false
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
@@ -49,7 +51,7 @@ struct MacRootView: View {
     private var hasDetail: Bool { ![.flight, .run, .closing].contains(model.place) }
 
     private var isShowingDetail: Binding<Bool> {
-        Binding(get: { hasDetail && model.selection != nil }, set: { if !$0, hasDetail { model.selection = nil } })
+        Binding(get: { hasDetail && showingDetail && model.selection != nil }, set: { if hasDetail { showingDetail = $0 } })
     }
 
     @ViewBuilder private var content: some View {
@@ -59,14 +61,21 @@ struct MacRootView: View {
         case .closing: ClosingView(model: model, onDone: { model.show(place: .today) })
         default:
             items
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(isShowingDetail.wrappedValue ? "상세 칸 닫기" : "상세 칸 열기", systemImage: "sidebar.trailing") { isShowingDetail.wrappedValue.toggle() }
+                            .disabled(model.selection == nil)
+                            .keyboardShortcut("i", modifiers: [.command, .option])
+                    }
+                }
                 .focusable()
                 .focusEffectDisabled()
                 .onKeyPress(characters: .init(charactersIn: "1230")) { press in
                     statusKey(press.characters)
                 }
                 .onKeyPress(.escape) {
-                    guard model.selection != nil else { return .ignored }
-                    model.selection = nil
+                    guard isShowingDetail.wrappedValue else { return .ignored }
+                    showingDetail = false
                     return .handled
                 }
                 .onDeleteCommand {
@@ -96,11 +105,11 @@ struct MacRootView: View {
 
     @ViewBuilder private var items: some View {
         if model.place == .today {
-            TodayView(model: model, onOpen: { model.selection = $0 }, onEdit: { editing = $0 }, onGo: { model.show(place: $0) })
+            TodayView(model: model, onOpen: open, onEdit: { editing = $0 }, onGo: { model.show(place: $0) })
         } else if model.place == .calendar {
-            CalendarView(model: model, onOpenTask: { model.selection = .task($0) })
+            CalendarView(model: model, onOpenTask: { open(.task($0)) })
         } else {
-            TaskListView(model: model, onOpen: { model.selection = .task($0) })
+            TaskListView(model: model, onOpen: { open(.task($0)) })
         }
     }
 
@@ -110,6 +119,11 @@ struct MacRootView: View {
                 .padding(.bottom, Theme.Size.rowList + Theme.Space.s5)
                 .transition(.opacity)
         }
+    }
+
+    private func open(_ id: ItemID) {
+        model.selection = id
+        showingDetail = true
     }
 
     /// 고른 습관을 숫자 키로 기록한다: 1 달성, 2 쉼, 3 건너뛰기, 0 비우기.

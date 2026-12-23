@@ -40,6 +40,8 @@ struct MacSidebar: View {
     var body: some View {
         List(selection: Binding(get: { Optional(model.place) }, set: { if let place = $0 { model.show(place: place) } })) {
             row(.today, icon: "sun.max", title: "오늘", count: model.place == .today ? model.openCount : nil)
+                // 이미 고른 줄을 다시 누르면 선택이 바뀌지 않으므로, 지난 날을 보던 중이면 여기서 오늘로 돌아온다.
+                .simultaneousGesture(TapGesture().onEnded { if model.place == .today, !model.isToday { model.show(place: .today) } })
             row(.calendar, icon: "calendar", title: "캘린더", count: nil)
             row(.flight, icon: "airplane", title: "비행", count: nil, note: model.flights.active == nil ? nil : "비행 중")
             row(.run, icon: "play.circle", title: "루틴 실행", count: nil, note: model.runs.run == nil ? nil : "실행 중")
