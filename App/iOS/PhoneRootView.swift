@@ -73,6 +73,9 @@ struct PhoneRootView: View {
                             // 좌석·탑승권 단계와 비행 기록은 화면 안의 뒤로 버튼으로 한 단계씩 돌아간다.
                             .navigationBarBackButtonHidden(model.flights.isPreparing || (model.flights.showingLog && model.flights.active == nil))
                             .onAppear { if model.place != .flight { model.show(place: .flight) } }
+                            .onAppear { Orientation.allowLandscape(model.flights.active != nil) }
+                            .onChange(of: model.flights.active != nil) { _, flying in Orientation.allowLandscape(flying) }
+                            .onDisappear { Orientation.allowLandscape(false) }
                     } else if place == .calendar {
                         CalendarView(model: model, isCompact: true, onOpenTask: { model.selection = .task($0); detail = $0 })
                             .navigationTitle("")
