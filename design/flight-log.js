@@ -49,7 +49,7 @@ const airportList = () => {
 const toggle = (key, name) => `<div class="panel-line"><span>${name}</span><button class="switch" role="switch" aria-checked="${logState[key]}" aria-label="${name}" data-toggle="${key}"><span class="switch__thumb"></span></button></div>`;
 const globeOnly = () => globeSvg({ lon0: logState.lon, lat0: logState.lat, flights: flown, mono: logState.mono === "mono", tint: logState.tint, flat: logState.flat });
 const globeTab = () => `<div class="globe-page"><div class="globe-stage" tabindex="0" role="img" aria-label="지난 비행 ${flown.length}편이 그려진 지구본. 화살표 키로 돌립니다." data-globe>${globeOnly()}</div>
-  <div class="globe-side">${facts([["비행", `${flown.length}편`], ["난 거리", kmText(FLIGHT_LOG.reduce((sum, f) => sum + f.km, 0))]])}
+  <div class="globe-side">${facts([["비행", `${flown.length}편`], ["난 거리", kmText(flown.reduce((sum, f) => sum + f.km, 0))]])}
   <div class="panel-stack"><span>지구 모양</span><div class="segmented" role="group" aria-label="지구 모양">${[["real", "사실"], ["mono", "무채색"]].map(([id, name]) => `<button data-log-set="mono" data-value="${id}" aria-pressed="${(logState.mono || "real") === id}">${name}</button>`).join("")}</div></div>
   ${toggle("tint", "목록·묶음 색으로 칠하기")}${logState.tint ? `<ul class="flight-tags" aria-label="항로 색">${[...new Map(flown.map((f) => [groupOf(f.items[0]), f.items[0]]))].map(([name, id]) => `<li class="flight-tag" style="--label: ${colorOf([id])}">${name}</li>`).join("")}</ul>` : ""}${toggle("flat", "항로를 지표에 붙이기")}</div></div>`;
 

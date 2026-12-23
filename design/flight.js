@@ -39,7 +39,7 @@ const groupOf = (id) => {
   return item?.kind === "task" ? item.list : item?.group;
 };
 const itemOf = (id) => MOCK_ITEMS.find((i) => i.id === id);
-const colorOf = (items) => (items.length ? `var(--color-label-${GROUP_COLOR[groupOf(items[0])] ?? 2})` : "var(--color-accent)");
+const colorOf = (items) => (items.length ? `var(--color-label-${GROUP_COLOR[groupOf(items[0])] ?? 2})` : "var(--color-text-tertiary)");
 const itemTitles = (items) => {
   if (!items.length) return "연결한 일 없음";
   return `${itemOf(items[0])?.title ?? "지운 일"}${items.length > 1 ? ` 외 ${items.length - 1}개` : ""}`;
@@ -142,7 +142,7 @@ function globeSvg({ lon0, lat0, flights, mono, tint, flat }) {
       pen = true;
       return step;
     }).join("");
-    return `${tint ? `<path class="globe__casing" d="${d}"/>` : ""}<path class="globe__route" d="${d}" ${tint ? `style="stroke: ${colorOf(f.items)}"` : ""}/>`;
+    return `<path class="globe__casing ${tint ? "globe__casing--tint" : ""}" d="${d}"/><path class="globe__route" d="${d}" ${tint ? `style="stroke: ${colorOf(f.items)}"` : ""}/>`;
   }).join("");
   return `<svg class="globe ${mono ? "globe--mono" : ""}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle class="globe__sea" cx="160" cy="160" r="${r}"/><path class="globe__land" d="${land}"/>${arcs}</svg>`;
 }

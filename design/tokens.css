@@ -83,6 +83,7 @@
   --color-globe-mono-sea: light-dark(#E4E2E7, #1A191D);
   --color-globe-mono-land: light-dark(#B9B5BF, #4A4750);
   --color-globe-route: light-dark(#FFFFFF, #FFFFFF);
+  --color-globe-casing: light-dark(#25212A, #201E24);
 
   /* 비행기 창밖. 창 둘레 벽, 창틀, 하늘, 구름 */
   --color-cabin: light-dark(#E7E4EA, #1A181D);
@@ -194,6 +195,7 @@
   --size-window: 300px;
   --width-window-frame: 18px;
   --size-globe: 320px;
+  --height-card: 200px;
   --size-hold: 56px;
   --size-plane: 28px;
   --size-cloud: 160px;

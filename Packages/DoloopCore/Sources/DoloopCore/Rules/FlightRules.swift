@@ -33,6 +33,18 @@ public enum FlightRules {
         max(0, (Double(minutes) - fixedMinutes) / 60 * cruiseKmPerHour)
     }
 
+    /// 지구본에 그리는 항로. 지구 반지름을 1로 본 자리이고 북극이 +y, 경도 0도가 +z다.
+    /// `lifted`면 멀리 갈수록 높이 솟는 호로, 아니면 지표에 붙인 선으로 만든다.
+    public static func globePath(from: Airport, to: Airport, lifted: Bool, steps: Int = 48) -> [SIMD3<Double>] {
+        let height = lifted ? min(0.3, distanceKm(from: from, to: to) / 12_000) : 0
+        return (0...max(1, steps)).map { step in
+            let fraction = Double(step) / Double(max(1, steps))
+            let point = position(from: from, to: to, fraction: fraction)
+            let (lat, lon) = (point.latitude * .pi / 180, point.longitude * .pi / 180)
+            return SIMD3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon)) * (1 + height * sin(fraction * .pi))
+        }
+    }
+
     /// 두 공항을 잇는 대권에서 `fraction`(0~1)만큼 간 곳.
     public static func position(from: Airport, to: Airport, fraction: Double) -> (latitude: Double, longitude: Double) {
         func vector(_ airport: Airport) -> [Double] {

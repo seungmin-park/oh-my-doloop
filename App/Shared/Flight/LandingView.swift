@@ -80,6 +80,10 @@ struct FlightResultView: View {
                     Text("기록하지 못했습니다: \(model.missed.map { model.choice($0).title }.joined(separator: ", ")). 비행 중에 지웠거나 그날 할 일이 아닙니다.")
                         .foregroundStyle(Theme.Colors.statusMissed)
                 }
+                if let card = model.newCards.last {
+                    MileageCardFace(card: card)
+                    Text("새 카드가 열렸습니다: \(card.title)").font(Theme.font(.rowTitle, .medium))
+                }
                 PrimaryButton(title: "다음 비행 준비") { model.prepareNext() }
                 SecondaryButton(title: "비행 기록 보기", tint: Theme.Colors.accent) { model.openLog() }
             } else {

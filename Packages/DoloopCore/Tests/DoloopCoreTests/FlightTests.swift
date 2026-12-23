@@ -41,6 +41,18 @@ struct AirportTests {
         #expect(FlightRules.position(from: a, to: b, fraction: 0.5).latitude > 45)
     }
 
+    @Test("지구본 항로는 두 공항에서 지표에 닿고 가운데가 솟는다")
+    func globePath() {
+        let (a, b) = (airport("ICN"), airport("LAX"))
+        func length(_ v: SIMD3<Double>) -> Double { (v * v).sum().squareRoot() }
+        let arc = FlightRules.globePath(from: a, to: b, lifted: true, steps: 10)
+        #expect(arc.count == 11)
+        #expect(abs(length(arc[0]) - 1) < 1e-9 && abs(length(arc[10]) - 1) < 1e-9)
+        #expect(length(arc[5]) > 1.2)
+        #expect(abs(arc[0].y - sin(a.latitude * .pi / 180)) < 1e-9)
+        #expect(FlightRules.globePath(from: a, to: b, lifted: false).allSatisfy { abs(length($0) - 1) < 1e-9 })
+    }
+
     @Test("계획 시간 안의 목적지만 시간순으로 나온다")
     func destinations() {
         let list = airports.destinations(from: airport("GMP"), within: 60)
@@ -183,6 +195,42 @@ struct FlightTests {
         try store.takeOff(FlightPlan(origin: "CJU", destination: "GMP"))
         clock.set("2026-11-25 12:10")
         #expect(try store.airportVisits()[0].staySeconds == 25 * 3_600)
+    }
+
+    @Test("착륙한 비행만 거리에 더하고, 배경 카드는 다른 기기로 간다")
+    func mileage() throws {
+        let clock = TestClock("2026-11-23 10:00")
+        let store = try makeStore(device: "mac", clock: clock)
+        #expect(try store.mileage().unlocked.isEmpty)
+        let given = try store.takeOff(jeju).id
+        clock.set("2026-11-23 10:30")
+        try store.abandonFlight(id: given)
+        #expect(try store.mileage().totalKm == 0)
+        let flight = try store.takeOff(jeju)
+        clock.set("2026-11-23 11:30")
+        try store.landFlight(id: flight.id, .skipped)
+        #expect(try store.mileage().totalKm == flight.distanceKm)
+        #expect(try store.mileage().unlocked == [.firstFlight])
+        #expect(try store.homeCard() == nil)
+        try store.setHomeCard(.firstFlight)
+        let other = try makeStore(device: "iphone")
+        try other.importBatch(name: "1", entries: try store.changeLog())
+        #expect(try other.homeCard() == .firstFlight)
+        try store.setHomeCard(nil)
+        #expect(try store.homeCard() == nil)
+    }
+
+    @Test("카드 기준에 닿으면 열리고 다음 카드까지 남은 거리를 센다")
+    func cards() {
+        let close = Mileage(totalKm: 5_809)
+        #expect(close.unlocked == [.firstFlight])
+        #expect(close.next == .atlantic)
+        #expect(close.remainingKm == 1)
+        #expect(Mileage(totalKm: 5_810).unlocked == [.firstFlight, .atlantic])
+        #expect(Mileage(totalKm: 5_810).progress == 0)
+        let all = Mileage(totalKm: 900_000)
+        #expect(all.unlocked.count == MileageCard.allCases.count)
+        #expect(all.next == nil && all.remainingKm == nil && all.progress == 1)
     }
 
     @Test("5분이 안 돼 포기한 비행은 기록 목록에서 빠지고 사건은 남는다")

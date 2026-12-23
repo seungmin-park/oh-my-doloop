@@ -16,6 +16,7 @@ struct BookingView: View {
                         .frame(minHeight: FlightMetrics.target)
                     if FlightMetrics.actionOnTop { next.padding(.leading, Theme.Space.s3) }
                 }
+                .background { if let card = model.homeCard { MileagePattern(card: card).opacity(0.12).clipped() } }
                 GeometryReader { box in
                     // 기기가 아니라 남은 폭으로 정한다.
                     if box.size.width >= Theme.Size.widthForm {

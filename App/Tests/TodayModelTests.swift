@@ -662,6 +662,34 @@ struct FlightModelTests {
         #expect(!flights.showingLog)
     }
 
+    @Test("지구본은 왕복을 최근 비행의 색으로 한 번만 그리고, 이름이 같아도 색이 다르면 범례에 따로 보인다")
+    func globeRoutes() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let model = try makeModel(clock)
+        let flights = model.flights
+        let list = try model.store.createList(name: "운동")
+        try model.store.setListColor(id: list.id, to: 1)
+        let task = try model.store.createTask(TaskDraft(title: "스트레칭", dueDay: day("2026-11-23"), listID: list.id))
+        let group = try model.store.createRoutineGroup(title: "운동")
+        try model.store.setRoutineGroupColor(id: group.id, to: 3)
+        let routine = try model.store.createRoutine(RoutineDraft(title: "달리기", repeatRule: try RepeatRule(.everyDays(1)), groupID: group.id))
+        func fly(_ from: String, _ to: String, _ link: FlightLink, _ hour: Int) throws {
+            clock.set("2026-11-23 \(hour):00")
+            let id = try model.store.takeOff(FlightPlan(origin: from, destination: to, links: [link])).id
+            clock.set("2026-11-23 \(hour + 1):00")
+            try model.store.landFlight(id: id, .done)
+        }
+        try fly("GMP", "CJU", FlightLink(.task, id: task.id), 10)
+        try fly("CJU", "GMP", FlightLink(.routine, id: routine.id), 12)
+        try fly("GMP", "PUS", FlightLink(.task, id: task.id), 14)
+        model.reload()
+        flights.openLog()
+        #expect(flights.flownRoutes.count == 3)
+        #expect(flights.globeRoutes.map { [$0.origin, $0.destination] } == [["GMP", "PUS"], ["CJU", "GMP"]])
+        #expect(flights.routeLegend.map(\.name) == ["운동", "운동"])
+        #expect(flights.routeLegend.map(\.color) == [1, 3])
+    }
+
     @Test("비행 기록을 거르고 정렬하고 메모를 고친다")
     func log() throws {
         let clock = Clock("2026-11-23 10:00")
@@ -675,8 +703,12 @@ struct FlightModelTests {
         flights.takeOff()
         clock.set("2026-11-23 12:00")
         flights.land(.done, done: [])
+        #expect(flights.newCards == [.firstFlight])
+        flights.setHomeCard(.firstFlight)
+        #expect(flights.homeCard == .firstFlight)
         flights.openLog()
         #expect(flights.showingLog)
+        #expect(flights.flownRoutes.count == 1)
         #expect(flights.finished == nil)
         #expect(flights.log.count == 2)
         #expect(flights.visits.map(\.code) == ["CJU", "GMP"])

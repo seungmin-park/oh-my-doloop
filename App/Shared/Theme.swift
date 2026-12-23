@@ -46,7 +46,7 @@ enum Theme {
         static let label5 = Color(light: 0x5B4CB0, dark: 0xA99BF0)
         static let label6 = Color(light: 0xB04E1F, dark: 0xF09A6A)
 
-        /// 색 번호의 색. 색을 정하지 않은 항목은 강조색이다.
+        /// 색 번호의 색. 색을 정하지 않은 항목은 무채색이다.
         static func label(_ number: Int?) -> Color {
             switch number {
             case 1: label1
@@ -55,11 +55,15 @@ enum Theme {
             case 4: label4
             case 5: label5
             case 6: label6
-            default: accent
+            default: textTertiary
             }
         }
 
         static let mapSea = Color(light: 0xDCE8EE, dark: 0x18262E)
+
+        // 지구본 항로와 그 테두리
+        static let globeRoute = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
+        static let globeCasing = Color(light: 0x25212A, dark: 0x201E24)
 
         // 비행기 창밖. 창 둘레 벽, 창틀, 하늘, 구름
         static let cabin = Color(light: 0xE7E4EA, dark: 0x1A181D)
@@ -216,6 +220,8 @@ enum Theme {
         static let hold: CGFloat = 56
         static let plane: CGFloat = 28
         static let window: CGFloat = 300
+        static let globe: CGFloat = 320
+        static let heightCard: CGFloat = 200
         static let widthWindowFrame: CGFloat = 18
         static let cloud: CGFloat = 160
 
