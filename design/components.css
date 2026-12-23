@@ -45,7 +45,7 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
 .status { border-radius: var(--radius-full); }
 .checkbox { border-radius: var(--radius-control); }
 .status .icon, .checkbox .icon { display: none; }
-.status--done, .checkbox--done { border-color: var(--color-status-done); background: var(--color-status-done); }
+.status--done, .checkbox--done { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); }
 .status--done .icon-check, .checkbox--done .icon-check { display: block; }
 .status--rest { border-color: var(--color-status-rest); color: var(--color-status-rest); }
 .status--rest .icon-rest { display: block; }
@@ -128,7 +128,7 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
 }
-.badge--soon { color: var(--color-status-missed); font-weight: var(--font-weight-semibold); }
+.badge--soon { color: var(--color-text-primary); font-weight: var(--font-weight-semibold); }
 
 /* 입력창 */
 .quick-add {
@@ -295,7 +295,7 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
 .flow__item:first-child > .flow__node::before { top: 50%; }
 .flow__item:last-child > .flow__node::before { bottom: 50%; }
 .flow__node .status, .flow__node .checkbox { position: relative; background-color: var(--color-bg-pane); }
-.flow__node .status--done, .flow__node .checkbox--done { background-color: var(--color-status-done); }
+.flow__node .status--done, .flow__node .checkbox--done { background-color: var(--color-accent); }
 .flow .row__body {
   border-bottom: 0;
   border-radius: var(--radius-row);

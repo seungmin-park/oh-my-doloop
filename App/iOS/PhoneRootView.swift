@@ -5,16 +5,9 @@ import UniformTypeIdentifiers
 /// iPhone 화면. 네 탭으로 나누고, 이동과 제목은 모두 시스템 막대가 맡는다.
 /// 할 일을 누르면 할 일 상세 시트가, 습관을 누르면 연속 기록과 월 달력이 있는 습관 상세 시트가 올라온다.
 struct PhoneRootView: View {
-    private enum PhoneTab: Hashable {
-        case today, calendar, flight, lists
-    }
-
     @Bindable var model: TodayModel
     let sync: SyncController
-    @State private var tab = PhoneTab.today
-    /// 오늘 탭에서 들어간 루틴 실행이나 하루 마감.
-    @State private var todayPath: [Place] = []
-    @State private var listPath: [Place] = []
+    @State private var navigation = PhoneNavigation()
     @State private var editing: ItemID?
     @State private var detail: String?
     @State private var routineDetail: String?
@@ -22,18 +15,18 @@ struct PhoneRootView: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: $navigation.tab) {
             Tab("오늘", systemImage: "sun.max", value: .today) { today }
             Tab("캘린더", systemImage: "calendar", value: .calendar) { calendar }
             Tab("비행", systemImage: "airplane", value: .flight) { flight }
             Tab("목록", systemImage: "list.bullet", value: .lists) { lists }
         }
-        .tabViewBottomAccessory(isEnabled: model.flights.active != nil && tab != .flight) {
+        .tabViewBottomAccessory(isEnabled: model.flights.active != nil && navigation.tab != .flight) {
             if let flight = model.flights.active {
-                FlyingBar(model: model.flights, flight: flight) { tab = .flight }
+                FlyingBar(model: model.flights, flight: flight) { navigation.tab = .flight }
             }
         }
-        .onChange(of: shownPlace) { _, now in if model.place != now { model.show(place: now) } }
+        .onChange(of: navigation.place) { _, now in if model.place != now { model.show(place: now) } }
         .overlay(alignment: .top) { toast }
         .sheet(item: $editing) { id in
             if let value = model.formValue(for: id) {
@@ -67,25 +60,15 @@ struct PhoneRootView: View {
         .tint(Theme.Colors.accent)
     }
 
-    /// 지금 탭과 들어간 깊이로 정해지는 곳. 모델은 이 값을 따른다.
-    private var shownPlace: Place {
-        switch tab {
-        case .today: todayPath.last ?? .today
-        case .calendar: .calendar
-        case .flight: .flight
-        case .lists: listPath.last ?? .inbox
-        }
-    }
-
     private var today: some View {
-        NavigationStack(path: $todayPath) {
-            TodayView(model: model, onOpen: open, onEdit: open, isCompact: true, onGo: { todayPath = [$0] }, onSync: { showingSync = true }, syncStatus: sync.status)
+        NavigationStack(path: $navigation.todayPath) {
+            TodayView(model: model, onOpen: open, onEdit: open, isCompact: true, onGo: { navigation.todayPath = [$0] }, onSync: { showingSync = true }, syncStatus: sync.status)
                 .navigationDestination(for: Place.self) { place in
                     Group {
                         if place == .run {
                             RunView(model: model.runs)
                         } else {
-                            ClosingView(model: model, onDone: { todayPath = [] })
+                            ClosingView(model: model, onDone: { navigation.todayPath = [] })
                         }
                     }
                     .navigationBarTitleDisplayMode(.inline)
@@ -101,17 +84,17 @@ struct PhoneRootView: View {
 
     private var flight: some View {
         NavigationStack {
-            FlightView(model: model.flights, onLeave: { tab = .today })
+            FlightView(model: model.flights, onLeave: { navigation.tab = .today })
                 .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { Orientation.allowLandscape(model.flights.active != nil) }
-        .onChange(of: model.flights.active != nil) { _, flying in Orientation.allowLandscape(flying && tab == .flight) }
+        .onChange(of: model.flights.active != nil) { _, flying in Orientation.allowLandscape(flying && navigation.tab == .flight) }
         .onDisappear { Orientation.allowLandscape(false) }
     }
 
     private var lists: some View {
-        NavigationStack(path: $listPath) {
-            PhonePlaces(model: model, onGo: { listPath = [$0] })
+        NavigationStack(path: $navigation.listPath) {
+            PhonePlaces(model: model, onGo: { navigation.listPath = [$0] })
                 .navigationDestination(for: Place.self) { _ in
                     TaskListView(model: model, onOpen: { detail = $0 }, isCompact: true)
                 }
@@ -213,8 +196,7 @@ private struct PhonePlaces: View {
             Button("만들기") {
                 let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else { return }
-                model.createList(text)
-                if case .list = model.place { onGo(model.place) }
+                if let list = model.createList(text) { onGo(.list(list.id)) }
             }
         }
     }

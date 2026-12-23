@@ -70,6 +70,7 @@ targets:
       - App/Shared/TodayModel+Calendar.swift
       - App/Shared/Flight/FlightModel.swift
       - App/Shared/TextDraft.swift
+      - App/Shared/PhoneNavigation.swift
       - App/Shared/Run/RoutineRun.swift
       - App/Shared/Run/RunModel.swift
       - App/Shared/TodayModel+Closing.swift

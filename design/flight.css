@@ -1,5 +1,5 @@
 /* 비행 화면 부품. 색과 크기는 tokens.css의 값만 쓴다. */
-.lcd { font-family: var(--font-family-lcd); font-size: var(--font-size-lcd); font-weight: var(--font-weight-semibold); line-height: var(--line-height-lcd); font-variant-numeric: tabular-nums; }
+.lcd { font-family: var(--font-family-lcd); font-size: var(--font-size-lcd); font-weight: 500; line-height: var(--line-height-lcd); font-variant-numeric: tabular-nums; }
 .lcd--large { font-size: var(--font-size-lcd-large); line-height: var(--line-height-lcd-large); }
 .flight-root { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .flight-root > * { height: 100%; }
