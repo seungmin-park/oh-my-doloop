@@ -1,5 +1,5 @@
 /* oh-my-doloop 디자인 토큰. 화면과 부품의 색·크기는 여기 값만 쓴다.
-   App/Shared/Theme.swift에 같은 이름과 값으로 옮긴다.
+   App/Shared/Theme.swift에 같은 이름으로 옮긴다. 크기는 Mac 값이고, iPhone 값은 Theme.swift에 함께 둔다.
    색은 light-dark(라이트, 다크)로 적는다. 기본은 시스템 설정을 따르고,
    목업에서는 <html data-theme="light|dark">로 고정할 수 있다. */
 
@@ -13,8 +13,8 @@
 
 @font-face {
   font-family: "Pretendard";
-  src: url("fonts/Pretendard-Medium.woff2") format("woff2");
-  font-weight: 500;
+  src: url("fonts/Pretendard-SemiBold.woff2") format("woff2");
+  font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
@@ -40,31 +40,31 @@
   color-scheme: light dark;
 
   /* 배경 세 단계 */
-  --color-bg-window: light-dark(#F5F4F6, #201E24);
-  --color-bg-pane: light-dark(#FBFAFC, #26242A);
-  --color-bg-raised: light-dark(#FFFFFF, #302D36);
+  --color-bg-window: light-dark(#F2F1F0, #0E0E11);
+  --color-bg-pane: light-dark(#FFFFFF, #17171B);
+  --color-bg-raised: light-dark(#FFFFFF, #26262C);
 
   /* 글자 */
-  --color-text-primary: light-dark(#25212A, #F0EDF2);
-  --color-text-secondary: light-dark(#57505E, #BDB6C3);
-  --color-text-tertiary: light-dark(#696270, #A49DAB);
+  --color-text-primary: light-dark(#1A1A1F, #F3F2F4);
+  --color-text-secondary: light-dark(#55545C, #B9B7C0);
+  --color-text-tertiary: light-dark(#6B6A73, #9F9DA8);
 
   /* 선. strong은 체크박스처럼 알아봐야 하는 조작부 테두리에 쓴다. */
-  --color-border: light-dark(#E9E6EB, #37343C);
-  --color-border-strong: light-dark(#868090, #857E8D);
+  --color-border: light-dark(#E4E3E6, #34343B);
+  --color-border-strong: light-dark(#85848E, #807F8B);
 
   /* 강조색은 하나. 주 버튼, 고른 항목, 오늘 날짜, 포커스에 쓴다. */
-  --color-accent: light-dark(#0A6A8F, #74C7E6);
-  --color-on-accent: light-dark(#FFFFFF, #0E2630);
-  --color-accent-soft: light-dark(#E0EEF4, #233A44);
+  --color-accent: light-dark(#BC4025, #FF9A78);
+  --color-on-accent: light-dark(#FFFFFF, #3A1408);
+  --color-accent-soft: light-dark(#FBE9E3, #46261C);
 
   /* 상태. 신호등과 행 상태가 같은 색을 쓴다. 모양과 함께 표시한다. */
   --color-status-done: light-dark(#1F7A4D, #5CC98F);
   --color-status-partial: light-dark(#8F6400, #E0B04A);
-  --color-status-missed: light-dark(#C2382E, #F0806F);
+  --color-status-missed: light-dark(#B01E46, #FF8098);
   --color-status-rest: light-dark(#4F6D8F, #8FA9C7);
-  --color-status-skipped: light-dark(#696270, #A49DAB);
-  --color-on-status: light-dark(#FFFFFF, #201E24);
+  --color-status-skipped: light-dark(#6B6A73, #9F9DA8);
+  --color-on-status: light-dark(#FFFFFF, #17171B);
 
   /* 목록·루틴 묶음에 정하는 색. 할 일·습관이 따른다. 비행 좌석과 항로를 칠한다. */
   --color-label-1: light-dark(#0A6A8F, #74C7E6);
@@ -100,7 +100,7 @@
   /* 비행 화면 LCD 스타일만 쓴다 */
   --font-family-lcd: "Doto", ui-monospace, monospace;
   --font-weight-regular: 400;
-  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
 
   /* 글자 크기와 줄 높이 */
   --font-size-caption: 11px;

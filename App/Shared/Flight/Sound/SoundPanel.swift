@@ -13,7 +13,7 @@ struct SoundPanel: View {
             VStack(alignment: .leading, spacing: Theme.Space.s4) {
                 HStack {
                     Text("기내 소리")
-                        .font(Theme.font(.popoverTitle, .medium))
+                        .font(Theme.font(.popoverTitle, .semibold))
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     #if os(iOS)
@@ -64,7 +64,7 @@ struct SoundPanel: View {
     private func section(_ title: String, _ sounds: [CabinSound]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             Text(title)
-                .font(Theme.font(.caption, .medium))
+                .font(Theme.font(.caption, .semibold))
                 .foregroundStyle(Theme.Colors.textTertiary)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.Space.s2), count: 3), spacing: Theme.Space.s2) {
@@ -78,9 +78,9 @@ struct SoundPanel: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.row)
         return Button { sound.toggle(item, flight: flight, progress: progress) } label: {
             HStack(spacing: Theme.Space.s1) {
-                if isOn { Image(systemName: "checkmark").font(.system(size: Theme.Size.controlMark, weight: .medium)).accessibilityHidden(true) }
+                if isOn { Image(systemName: "checkmark").font(.system(size: Theme.Size.controlMark, weight: .semibold)).accessibilityHidden(true) }
                 Text(item.title)
-                    .font(Theme.font(.body, isOn ? .medium : .regular))
+                    .font(Theme.font(.body, isOn ? .semibold : .regular))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
             }

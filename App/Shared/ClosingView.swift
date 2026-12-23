@@ -102,7 +102,7 @@ struct ClosingView: View {
             }
             VStack(alignment: .leading, spacing: Theme.Space.s2) {
                 HStack {
-                    Text("오늘 한 줄 (선택)").font(Theme.font(.body, .medium)).foregroundStyle(Theme.Colors.textSecondary)
+                    Text("오늘 한 줄 (선택)").font(Theme.font(.body, .semibold)).foregroundStyle(Theme.Colors.textSecondary)
                     Spacer()
                     Text("\(note.text.count)/\(DayClosing.noteLimit)")
                         .font(Theme.font(.caption))
@@ -158,7 +158,7 @@ struct ClosingView: View {
     private func heading(_ title: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(Theme.font(.largeTitle, .medium))
+                .font(Theme.font(.largeTitle, .semibold))
                 .accessibilityAddTraits(.isHeader)
             Text(DayText.long(model.today)).foregroundStyle(Theme.Colors.textSecondary)
         }
@@ -177,7 +177,7 @@ struct ClosingView: View {
     private func stat(_ name: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(name).font(Theme.font(.caption)).foregroundStyle(Theme.Colors.textTertiary)
-            Text(value).font(Theme.font(.screenTitle, .medium)).monospacedDigit()
+            Text(value).font(Theme.font(.screenTitle, .semibold)).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
     }
@@ -186,7 +186,7 @@ struct ClosingView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(title)
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()

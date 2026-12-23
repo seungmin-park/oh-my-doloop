@@ -178,7 +178,7 @@ private struct FlightTicket: View {
                 Text(DayText.dated(flight.day))
                 Text(FlightText.duration(progress.flownSeconds))
                 Text(FlightOutcomeText.name(progress.phase))
-                    .font(Theme.font(.caption, .medium))
+                    .font(Theme.font(.caption, .semibold))
                     .foregroundStyle(FlightOutcomeText.color(progress.phase))
             }
             .font(Theme.font(.caption))
@@ -230,7 +230,7 @@ private struct FlightDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.s4) {
                 Text("\(model.city(flight.origin)) → \(model.city(flight.destination))")
-                    .font(Theme.font(.screenTitle, .medium))
+                    .font(Theme.font(.screenTitle, .semibold))
                     .accessibilityAddTraits(.isHeader)
                 FlightMap(flight: flight, airports: model.airports, progress: progress, color: model.color(of: flight.links), followsPlane: false)
                     .frame(height: Theme.Size.heightFlightMap * 2 / 3)
@@ -315,7 +315,7 @@ private struct AirportVisitsView: View {
                     .frame(height: Theme.Size.heightFlightMap)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.raised))
                     Text("공항 \(model.visits.count)곳")
-                        .font(Theme.font(.rowTitle, .medium))
+                        .font(Theme.font(.rowTitle, .semibold))
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: 0) { ForEach(model.visits) { row($0) } }
                 }

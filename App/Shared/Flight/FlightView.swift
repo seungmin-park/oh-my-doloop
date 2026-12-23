@@ -4,11 +4,13 @@ import SwiftUI
 /// 비행 화면. 진행 중 비행이 있으면 비행을, 방금 끝냈으면 결과를, 아니면 탑승 준비를 보여 준다.
 struct FlightView: View {
     @Bindable var model: FlightModel
+    /// iPhone에서 비행을 이어 둔 채 다른 탭으로 나간다.
+    var onLeave: (() -> Void)?
 
     var body: some View {
         Group {
             if let flight = model.active {
-                InFlightView(model: model, flight: flight)
+                InFlightView(model: model, flight: flight, onLeave: onLeave)
                     .id(flight.id)
             } else if let flight = model.finished {
                 FlightResultView(model: model, flight: flight)
@@ -33,7 +35,7 @@ struct FlightView: View {
 }
 
 /// 제목, 한 단계 뒤로 가기, 넓은 화면에서는 주 버튼까지 담는 머리.
-/// Mac 창은 아래쪽이 화면 밖으로 나가기 쉬워 주 버튼을 위에 둔다.
+/// Mac 창은 아래쪽이 화면 밖으로 나가기 쉬워 주 버튼을 위에 둔다. iPhone은 시스템 막대에 제목과 버튼을 넘긴다.
 struct FlightHeader<Trailing: View>: View {
     let title: String
     let subtitle: String
@@ -41,11 +43,30 @@ struct FlightHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
+        #if os(iOS)
+        Color.clear
+            .frame(height: 0)
+            .navigationTitle(title)
+            .navigationSubtitle(subtitle)
+            .toolbar {
+                if let onBack {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("뒤로", systemImage: "chevron.left", action: onBack).tint(Theme.Colors.textPrimary)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) { trailing().tint(Theme.Colors.textPrimary) }
+            }
+        #else
+        bar
+        #endif
+    }
+
+    private var bar: some View {
         HStack(spacing: Theme.Space.s2) {
             if let onBack {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: Theme.Icon.row, weight: .medium))
+                        .font(.system(size: Theme.Icon.row, weight: .semibold))
                         .frame(width: FlightMetrics.target, height: FlightMetrics.target)
                         .contentShape(Rectangle())
                 }
@@ -57,7 +78,7 @@ struct FlightHeader<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(subtitle).foregroundStyle(Theme.Colors.textSecondary)
                 Text(title)
-                    .font(Theme.font(.screenTitle, .medium))
+                    .font(Theme.font(.screenTitle, .semibold))
                     .accessibilityAddTraits(.isHeader)
             }
             .lineLimit(1)
@@ -96,35 +117,33 @@ struct PrimaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Theme.font(.body, .medium))
+                .font(Theme.font(.body, .semibold))
                 .lineLimit(1)
-                .padding(.horizontal, Theme.Space.s4)
-                .frame(maxWidth: FlightMetrics.actionOnTop ? nil : .infinity, minHeight: FlightMetrics.target)
-                .foregroundStyle(Theme.Colors.onAccent)
-                .background(Theme.Colors.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-                .opacity(isEnabled ? 1 : 0.5)
-                .contentShape(Rectangle())
+                .foregroundStyle(isEnabled ? Theme.Colors.onAccent : Theme.Colors.textTertiary)
+                .frame(maxWidth: FlightMetrics.actionOnTop ? nil : .infinity, minHeight: Theme.Size.buttonLabel)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glassProminent)
+        .controlSize(.large)
+        .tint(Theme.Colors.accent)
         .keyboardShortcut(isDefault ? .defaultAction : nil)
     }
 }
 
 struct SecondaryButton: View {
     let title: String
-    var tint = Theme.Colors.textSecondary
+    var tint = Theme.Colors.textPrimary
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
+                .font(Theme.font(.body))
                 .lineLimit(1)
-                .padding(.horizontal, Theme.Space.s3)
-                .frame(maxWidth: FlightMetrics.actionOnTop ? nil : .infinity, minHeight: FlightMetrics.target)
                 .foregroundStyle(tint)
-                .contentShape(Rectangle())
+                .frame(maxWidth: FlightMetrics.actionOnTop ? nil : .infinity, minHeight: Theme.Size.buttonLabel)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass)
+        .controlSize(.large)
     }
 }
 
@@ -139,7 +158,7 @@ struct FactGrid: View {
                     Text(fact.name)
                         .font(Theme.font(.caption))
                         .foregroundStyle(Theme.Colors.textTertiary)
-                    Text(fact.value).font(Theme.font(.rowTitle, .medium))
+                    Text(fact.value).font(Theme.font(.rowTitle, .semibold))
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -172,8 +191,7 @@ struct OriginPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             FlightHeader(title: "어디에서 출발할까요?", subtitle: "첫 비행") { EmptyView() }
-            TextField("도시나 공항 이름", text: $query)
-                .textFieldStyle(.roundedBorder)
+            SearchBox(prompt: "도시나 공항 이름", text: $query)
                 .padding(.horizontal, Theme.Space.s4)
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -200,6 +218,26 @@ struct OriginPicker: View {
     }
 }
 
+/// 화면 안의 찾기 칸.
+struct SearchBox: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s2) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+        }
+        .padding(.horizontal, Theme.Space.s3)
+        .frame(minHeight: FlightMetrics.target)
+        .background(Theme.Colors.bgWindow, in: Capsule())
+    }
+}
+
 struct AirportRow: View {
     let airport: Airport
     let detail: String
@@ -210,9 +248,10 @@ struct AirportRow: View {
         HStack(spacing: Theme.Space.s2) {
             Text(airport.code)
                 .font(Theme.lcd())
-                .frame(width: Theme.Size.widthTimeRuler, alignment: .leading)
+                .fixedSize()
+                .frame(minWidth: Theme.Size.widthTimeRuler, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
-                Text(airport.city).font(Theme.font(.rowTitle, isOn ? .medium : .regular))
+                Text(airport.city).font(Theme.font(.rowTitle, isOn ? .semibold : .regular))
                 Text(detail)
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.Colors.textSecondary)
@@ -232,7 +271,7 @@ struct AirportRow: View {
     }
 }
 
-/// 비행 중에 다른 화면을 볼 때 돌아갈 길.
+/// 비행 중에 다른 탭을 볼 때 돌아갈 길. 탭 막대 위의 유리 띠 안에 놓인다.
 struct FlyingBar: View {
     let model: FlightModel
     let flight: Flight
@@ -246,20 +285,14 @@ struct FlyingBar: View {
                 Spacer()
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(status(flight.progress(at: context.date)))
-                        .font(Theme.font(.body, .medium))
+                        .font(Theme.font(.body, .semibold))
                         .monospacedDigit()
                 }
             }
             .padding(.horizontal, Theme.Space.s4)
-            .frame(minHeight: Theme.Size.touch)
-            .foregroundStyle(Theme.Colors.onAccent)
-            .background(Theme.Colors.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.raised))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, Theme.Space.s3)
-        .padding(.vertical, Theme.Space.s2)
-        .background(Theme.Colors.bgPane)
         .accessibilityHint("비행 화면으로 갑니다")
     }
 

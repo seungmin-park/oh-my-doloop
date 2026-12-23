@@ -9,6 +9,7 @@ import UIKit
 struct InFlightView: View {
     let model: FlightModel
     let flight: Flight
+    var onLeave: (() -> Void)?
     @State private var now = Date()
     @State private var viewing = Viewing.route
     @State private var showingSettings = false
@@ -66,6 +67,9 @@ struct InFlightView: View {
             }
         }
         .ignoresSafeArea(edges: .bottom)
+        #if os(iOS)
+        .toolbarVisibility(.hidden, for: .tabBar, .navigationBar)
+        #endif
         .overlay(alignment: .top) { controls(progress) }
         .overlay(alignment: FlightMetrics.actionOnTop ? .topLeading : isShort ? .bottomLeading : .bottom) {
             board(progress)
@@ -83,6 +87,7 @@ struct InFlightView: View {
 
     private func controls(_ progress: FlightProgress) -> some View {
         HStack(spacing: Theme.Space.s2) {
+            if let onLeave { tool("chevron.down", "비행을 이어 두고 나가기", action: onLeave) }
             Picker("보기", selection: $viewing) {
                 ForEach(Viewing.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -121,7 +126,7 @@ struct InFlightView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
-            Text("화면 항상 켜기").font(Theme.font(.body, .medium))
+            Text("화면 항상 켜기").font(Theme.font(.body, .semibold))
             Picker("화면 항상 켜기", selection: $awake) {
                 ForEach(AwakeMode.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -130,7 +135,7 @@ struct InFlightView: View {
             Text("자동은 저전력 모드에서 화면을 끕니다.")
                 .font(Theme.font(.caption))
                 .foregroundStyle(Theme.Colors.textSecondary)
-            Text("창밖 풍경").font(Theme.font(.body, .medium))
+            Text("창밖 풍경").font(Theme.font(.body, .semibold))
             Picker("창밖 풍경", selection: $scenery) {
                 ForEach(Scenery.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -184,7 +189,7 @@ struct InFlightView: View {
                 HoldButton(title: "길게 눌러 포기", onHold: { model.abandon() }, onAlternative: { confirmingAbandon = true })
                 Button { isPaused ? model.resume() : model.pause() } label: {
                     Text(isPaused ? "다시 비행" : "일시 정지")
-                        .font(Theme.font(.body, .medium))
+                        .font(Theme.font(.body, .semibold))
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.touch)
                         .foregroundStyle(Theme.Colors.onAccent)
                         .background(Theme.Colors.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.row))

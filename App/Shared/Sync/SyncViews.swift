@@ -7,21 +7,21 @@ struct SyncStatusLabel: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.s1) {
-            Image(systemName: icon)
+            Image(systemName: Self.icon(sync.status))
                 .font(.system(size: Theme.Icon.row))
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
-            Text(text)
+            Text(Self.text(sync.status))
                 .font(Theme.font(.caption))
                 .foregroundStyle(Theme.Colors.textTertiary)
                 .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("동기화: \(text)")
+        .accessibilityLabel("동기화: \(Self.text(sync.status))")
     }
 
-    private var icon: String {
-        switch sync.status {
+    static func icon(_ status: SyncController.Status) -> String {
+        switch status {
         case .notSetUp: "icloud.slash"
         case .syncing: "arrow.triangle.2.circlepath.icloud"
         case .synced: "checkmark.icloud"
@@ -37,8 +37,8 @@ struct SyncStatusLabel: View {
         }
     }
 
-    private var text: String {
-        switch sync.status {
+    static func text(_ status: SyncController.Status) -> String {
+        switch status {
         case .notSetUp: "동기화 꺼짐"
         case .syncing: "동기화 중"
         case .synced(let date): "\(date.formatted(date: .omitted, time: .shortened)) 동기화"
@@ -56,7 +56,7 @@ struct SyncSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
             HStack {
-                Text("동기화").font(Theme.font(.popoverTitle, .medium))
+                Text("동기화").font(Theme.font(.popoverTitle, .semibold))
                 Spacer()
                 Button("닫기", action: onClose)
                     .buttonStyle(.plain)
@@ -95,7 +95,7 @@ struct SyncSettingsView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.Colors.accent)
-            .font(Theme.font(.body, .medium))
+            .font(Theme.font(.body, .semibold))
             .padding(.top, Theme.Space.s2)
         }
         .padding(Theme.Space.s5)

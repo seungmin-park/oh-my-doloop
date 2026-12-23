@@ -2,103 +2,38 @@ import DoloopCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// iPhone 오늘 화면. 왼쪽 위 버튼으로 목록 화면에 들어간다.
+/// iPhone 화면. 네 탭으로 나누고, 이동과 제목은 모두 시스템 막대가 맡는다.
 /// 할 일을 누르면 할 일 상세 시트가, 습관을 누르면 연속 기록과 월 달력이 있는 습관 상세 시트가 올라온다.
 struct PhoneRootView: View {
+    private enum PhoneTab: Hashable {
+        case today, calendar, flight, lists
+    }
+
     @Bindable var model: TodayModel
     let sync: SyncController
+    @State private var tab = PhoneTab.today
+    /// 오늘 탭에서 들어간 루틴 실행이나 하루 마감.
+    @State private var todayPath: [Place] = []
+    @State private var listPath: [Place] = []
     @State private var editing: ItemID?
     @State private var detail: String?
     @State private var routineDetail: String?
     @State private var showingSync = false
-    @State private var path: [Place] = []
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        NavigationStack(path: $path) {
-            TodayView(model: model, onOpen: open, onEdit: open, isCompact: true, onGo: { path = [$0] })
-                .toolbar(.hidden, for: .navigationBar)
-                .overlay(alignment: .topLeading) {
-                    HStack(spacing: 0) {
-                        Button {
-                            path = [.inbox]
-                        } label: {
-                            Image(systemName: "sidebar.left")
-                                .font(.system(size: Theme.Icon.sidebar))
-                                .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("목록 보기")
-                        Button {
-                            path = [.calendar]
-                        } label: {
-                            Image(systemName: "calendar")
-                                .font(.system(size: Theme.Icon.sidebar))
-                                .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("캘린더")
-                        Button {
-                            path = [.flight]
-                        } label: {
-                            Image(systemName: "airplane")
-                                .font(.system(size: Theme.Icon.sidebar))
-                                .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("비행")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                }
-                .overlay(alignment: .topTrailing) {
-                    Button { showingSync = true } label: {
-                        SyncStatusLabel(sync: sync)
-                            .frame(minHeight: Theme.Size.touch)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, Theme.Space.s4)
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if let flight = model.flights.active {
-                        FlyingBar(model: model.flights, flight: flight) { path = [.flight] }
-                    }
-                }
-                .navigationDestination(for: Place.self) { place in
-                    if place == .flight {
-                        FlightView(model: model.flights)
-                            .navigationTitle("")
-                            .navigationBarTitleDisplayMode(.inline)
-                            // 좌석·탑승권 단계와 비행 기록은 화면 안의 뒤로 버튼으로 한 단계씩 돌아간다.
-                            .navigationBarBackButtonHidden(model.flights.isPreparing || (model.flights.showingLog && model.flights.active == nil))
-                            .onAppear { if model.place != .flight { model.show(place: .flight) } }
-                            .onAppear { Orientation.allowLandscape(model.flights.active != nil) }
-                            .onChange(of: model.flights.active != nil) { _, flying in Orientation.allowLandscape(flying) }
-                            .onDisappear { Orientation.allowLandscape(false) }
-                    } else if place == .run {
-                        RunView(model: model.runs)
-                            .navigationTitle("")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .onAppear { if model.place != .run { model.show(place: .run) } }
-                    } else if place == .closing {
-                        ClosingView(model: model, onDone: { path = [] })
-                            .navigationTitle("")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .onAppear { if model.place != .closing { model.show(place: .closing) } }
-                    } else if place == .calendar {
-                        CalendarView(model: model, isCompact: true, onOpenTask: { model.selection = .task($0); detail = $0 })
-                            .navigationTitle("")
-                            .navigationBarTitleDisplayMode(.inline)
-                            .onAppear { if model.place != .calendar { model.show(place: .calendar) } }
-                    } else {
-                        PhonePlaces(model: model, start: place, onOpen: { detail = $0 })
-                    }
-                }
-                .onChange(of: path) { _, now in
-                    if now.isEmpty { model.show(place: .today) }
-                }
+        TabView(selection: $tab) {
+            Tab("오늘", systemImage: "sun.max", value: .today) { today }
+            Tab("캘린더", systemImage: "calendar", value: .calendar) { calendar }
+            Tab("비행", systemImage: "airplane", value: .flight) { flight }
+            Tab("목록", systemImage: "list.bullet", value: .lists) { lists }
         }
+        .tabViewBottomAccessory(isEnabled: model.flights.active != nil && tab != .flight) {
+            if let flight = model.flights.active {
+                FlyingBar(model: model.flights, flight: flight) { tab = .flight }
+            }
+        }
+        .onChange(of: shownPlace) { _, now in if model.place != now { model.show(place: now) } }
         .overlay(alignment: .top) { toast }
         .sheet(item: $editing) { id in
             if let value = model.formValue(for: id) {
@@ -124,12 +59,63 @@ struct PhoneRootView: View {
         .modifier(ErrorAlert(model: model))
         .sheet(isPresented: $showingSync) {
             SyncSettingsView(sync: sync) { showingSync = false }
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
         }
         .modifier(Ticker(model: model, sync: sync))
         .font(Theme.font(.body))
         .foregroundStyle(Theme.Colors.textPrimary)
         .tint(Theme.Colors.accent)
+    }
+
+    /// 지금 탭과 들어간 깊이로 정해지는 곳. 모델은 이 값을 따른다.
+    private var shownPlace: Place {
+        switch tab {
+        case .today: todayPath.last ?? .today
+        case .calendar: .calendar
+        case .flight: .flight
+        case .lists: listPath.last ?? .inbox
+        }
+    }
+
+    private var today: some View {
+        NavigationStack(path: $todayPath) {
+            TodayView(model: model, onOpen: open, onEdit: open, isCompact: true, onGo: { todayPath = [$0] }, onSync: { showingSync = true }, syncStatus: sync.status)
+                .navigationDestination(for: Place.self) { place in
+                    Group {
+                        if place == .run {
+                            RunView(model: model.runs)
+                        } else {
+                            ClosingView(model: model, onDone: { todayPath = [] })
+                        }
+                    }
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+        }
+    }
+
+    private var calendar: some View {
+        NavigationStack {
+            CalendarView(model: model, isCompact: true, onOpenTask: { model.selection = .task($0); detail = $0 })
+        }
+    }
+
+    private var flight: some View {
+        NavigationStack {
+            FlightView(model: model.flights, onLeave: { tab = .today })
+                .navigationBarTitleDisplayMode(.inline)
+        }
+        .onAppear { Orientation.allowLandscape(model.flights.active != nil) }
+        .onChange(of: model.flights.active != nil) { _, flying in Orientation.allowLandscape(flying && tab == .flight) }
+        .onDisappear { Orientation.allowLandscape(false) }
+    }
+
+    private var lists: some View {
+        NavigationStack(path: $listPath) {
+            PhonePlaces(model: model, onGo: { listPath = [$0] })
+                .navigationDestination(for: Place.self) { _ in
+                    TaskListView(model: model, onOpen: { detail = $0 }, isCompact: true)
+                }
+        }
     }
 
     private func open(_ id: ItemID) {
@@ -179,61 +165,45 @@ private struct PhoneRoutineSheet: View {
     }
 }
 
-/// iPhone 목록 화면: 위쪽 가로 칩으로 수집함·목록·태그·완료·휴지통을 고르고 아래에 그곳의 일을 보여 준다.
-struct PhonePlaces: View {
-    @Bindable var model: TodayModel
-    let start: Place
-    let onOpen: (String) -> Void
+/// iPhone 목록 탭의 첫 화면: 수집함, 폴더와 목록, 태그, 완료와 휴지통.
+private struct PhonePlaces: View {
+    let model: TodayModel
+    let onGo: (Place) -> Void
     @State private var naming = false
     @State private var name = ""
     @State private var importing = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.Space.s2) {
-                    chip(.inbox, "수집함", count: model.listCounts[""])
-                    ForEach(model.folders) { folder in
-                        Menu {
-                            ForEach(model.lists.filter { $0.folderID == folder.id }) { list in
-                                Button(list.name) { model.show(place: .list(list.id)) }
-                            }
-                        } label: {
-                            Chip(title: folder.name + " ▾", isOn: isInFolder(folder.id)) {}
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    ForEach(model.lists.filter { $0.folderID == nil }) { list in
-                        chip(.list(list.id), list.name, count: model.listCounts[list.id])
-                            .contextMenu {
-                                LabelColorMenu(color: list.color) { model.setListColor(list.id, to: $0) }
-                                Button("목록 지우기", role: .destructive) { model.deleteList(list.id) }
-                            }
-                    }
-                    ForEach(model.tags) { tag in
-                        chip(.tag(tag.id), "#" + tag.name, count: nil)
-                    }
-                    chip(.completed, "완료", count: nil)
-                    chip(.trash, "휴지통", count: nil)
-                    Menu {
-                        Button("새 목록") { name = ""; naming = true }
-                        Button("할 일 백업(CSV) 가져오기…") { importing = true }
-                    } label: {
-                        Image(systemName: "plus")
-                            .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
-                    }
-                    .foregroundStyle(Theme.Colors.accent)
-                    .accessibilityLabel("새 목록이나 가져오기")
-                }
-                .padding(.horizontal, Theme.Space.s4)
+        List {
+            Section {
+                link(.inbox, "수집함", "tray", count: model.listCounts[""])
+                ForEach(model.lists.filter { $0.folderID == nil }) { listLink($0) }
             }
-            .padding(.vertical, Theme.Space.s2)
-            TaskListView(model: model, onOpen: onOpen, isCompact: true)
+            ForEach(model.folders) { folder in
+                Section(folder.name) {
+                    ForEach(model.lists.filter { $0.folderID == folder.id }) { listLink($0) }
+                }
+            }
+            if !model.tags.isEmpty {
+                Section("태그") {
+                    ForEach(model.tags) { link(.tag($0.id), $0.name, "number") }
+                }
+            }
+            Section {
+                link(.completed, "완료", "checkmark.circle")
+                link(.trash, "휴지통", "trash")
+            }
         }
-        .background(Theme.Colors.bgPane)
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if model.place == .today { model.show(place: start) } }
+        .scrollContentBackground(.hidden)
+        .background(Theme.Colors.bgWindow)
+        .navigationTitle("목록")
+        .toolbar {
+            Menu("새 목록이나 가져오기", systemImage: "plus") {
+                Button("새 목록", systemImage: "list.bullet") { name = ""; naming = true }
+                Button("할 일 백업(CSV) 가져오기…", systemImage: "square.and.arrow.down") { importing = true }
+            }
+            .tint(Theme.Colors.textPrimary)
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
             if case .success(let url) = result { model.importTaskBackup(from: url) }
         }
@@ -242,20 +212,35 @@ struct PhonePlaces: View {
             Button("취소", role: .cancel) {}
             Button("만들기") {
                 let text = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { model.createList(text) }
+                guard !text.isEmpty else { return }
+                model.createList(text)
+                if case .list = model.place { onGo(model.place) }
             }
         }
     }
 
-    private func chip(_ place: Place, _ title: String, count: Int?) -> some View {
-        Chip(title: count.map { $0 > 0 ? "\(title) \($0)" : title } ?? title, isOn: model.place == place) {
-            model.show(place: place)
-        }
+    private func listLink(_ list: TaskList) -> some View {
+        link(.list(list.id), list.name, "circle.fill", count: model.listCounts[list.id], color: Theme.Colors.label(list.color))
+            .contextMenu {
+                LabelColorMenu(color: list.color) { model.setListColor(list.id, to: $0) }
+                Button("목록 지우기", systemImage: "trash", role: .destructive) { model.deleteList(list.id) }
+            }
+            .swipeActions {
+                Button("지우기", systemImage: "trash", role: .destructive) { model.deleteList(list.id) }
+            }
     }
 
-    private func isInFolder(_ folderID: String) -> Bool {
-        guard case .list(let id) = model.place else { return false }
-        return model.lists.first { $0.id == id }?.folderID == folderID
+    private func link(_ place: Place, _ title: String, _ icon: String, count: Int? = nil, color: Color = Theme.Colors.textSecondary) -> some View {
+        NavigationLink(value: place) {
+            Label {
+                Text(title).lineLimit(1)
+            } icon: {
+                Image(systemName: icon)
+                    .font(.system(size: icon == "circle.fill" ? Theme.Size.nowDot : Theme.Icon.row))
+                    .foregroundStyle(color)
+            }
+            .badge(count ?? 0)
+        }
     }
 }
 

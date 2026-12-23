@@ -121,12 +121,12 @@ struct MacSidebar: View {
                     .frame(width: Theme.Icon.sidebar)
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(Theme.font(.body, isActive ? .medium : .regular))
+                    .font(Theme.font(.body, isActive ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer()
                 if let note {
                     Text(note)
-                        .font(Theme.font(.caption, .medium))
+                        .font(Theme.font(.caption, .semibold))
                         .foregroundStyle(Theme.Colors.accent)
                 }
                 if let count, count > 0 {
@@ -172,7 +172,7 @@ struct MacSidebar: View {
     private func sectionHeader(_ title: String, menu: (() -> AnyView)?) -> some View {
         HStack {
             Text(title)
-                .font(Theme.font(.caption, .medium))
+                .font(Theme.font(.caption, .semibold))
                 .foregroundStyle(Theme.Colors.textTertiary)
                 .accessibilityAddTraits(.isHeader)
             Spacer()

@@ -5,8 +5,8 @@ options:
   bundleIdPrefix: app.ohmydoloop
   developmentLanguage: ko
   deploymentTarget:
-    macOS: "14.0"
-    iOS: "17.0"
+    macOS: "26.0"
+    iOS: "26.1"
 configFiles:
   Debug: Config/Base.xcconfig
   Release: Config/Base.xcconfig

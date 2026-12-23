@@ -23,12 +23,12 @@ struct ItemFormView: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Text(heading)
-                    .font(Theme.font(.popoverTitle, .medium))
+                    .font(Theme.font(.popoverTitle, .semibold))
                     .foregroundStyle(Theme.Colors.textPrimary)
                 Spacer()
                 Button("저장", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .font(Theme.font(.body, .medium))
+                    .font(Theme.font(.body, .semibold))
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.Colors.accent)
@@ -111,11 +111,11 @@ struct ItemFormView: View {
                 }
                 .textFieldStyle(.plain)
             }
-            FormRow("하루 횟수") {
+            FormRow("하루 횟수", alignment: .center) {
                 Stepper("\(form.maxCountPerDay)회", value: Binding(get: { form.maxCountPerDay }, set: { form.maxCountPerDay = $0; set(form) }), in: 1...9)
                     .accessibilityLabel("하루 횟수")
             }
-            FormRow("걸리는 시간") {
+            FormRow("걸리는 시간", alignment: .center) {
                 Stepper(
                     "\(form.minutes ?? RoutineVersion.defaultMinutes)분",
                     value: Binding(get: { form.minutes ?? RoutineVersion.defaultMinutes }, set: { form.minutes = $0; set(form) }),
@@ -203,15 +203,17 @@ struct ModePicker: View {
 /// 폼의 한 줄: 왼쪽 이름표, 오른쪽 값.
 struct FormRow<Content: View>: View {
     let label: String
+    let alignment: VerticalAlignment
     @ViewBuilder let content: Content
 
-    init(_ label: String, @ViewBuilder content: () -> Content) {
+    init(_ label: String, alignment: VerticalAlignment = .firstTextBaseline, @ViewBuilder content: () -> Content) {
         self.label = label
+        self.alignment = alignment
         self.content = content()
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+        HStack(alignment: alignment, spacing: Theme.Space.s3) {
             Text(label)
                 .foregroundStyle(Theme.Colors.textTertiary)
                 .frame(width: Theme.Size.widthFormLabel, alignment: .leading)
@@ -332,7 +334,7 @@ struct RepeatEditor: View {
                             if !next.isEmpty { kind = .weekdays(next) }
                         } label: {
                             Text(Self.names[index])
-                                .font(Theme.font(.body, isOn ? .medium : .regular))
+                                .font(Theme.font(.body, isOn ? .semibold : .regular))
                                 .foregroundStyle(isOn ? Theme.Colors.onAccent : Theme.Colors.textSecondary)
                                 .frame(width: Theme.Size.chip, height: Theme.Size.chip)
                                 .background(Circle().fill(isOn ? Theme.Colors.accent : .clear))
