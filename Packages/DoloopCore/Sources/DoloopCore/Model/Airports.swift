@@ -57,6 +57,14 @@ public struct AirportDirectory: Sendable {
         byCode[code]
     }
 
+    /// 그 자리에서 `km` 안의 가장 가까운 공항.
+    public func nearest(latitude: Double, longitude: Double, within km: Double) -> Airport? {
+        airports
+            .map { (airport: $0, km: FlightRules.distanceKm((latitude, longitude), ($0.latitude, $0.longitude))) }
+            .filter { $0.km <= km }
+            .min { ($0.km, $0.airport.code) < ($1.km, $1.airport.code) }?.airport
+    }
+
     /// 도시·공항 이름·코드로 찾는다. 코드가 맞는 공항이 먼저 나온다. 한국어 이름이 없는 공항은 영어로만 찾는다.
     public func search(_ query: String, limit: Int = 50) -> [Airport] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)

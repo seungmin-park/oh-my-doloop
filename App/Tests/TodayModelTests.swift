@@ -497,3 +497,156 @@ struct CalendarModelTests {
         #expect(model.calendarDays.first?.day == day("2026-11-01"))
     }
 }
+
+@MainActor
+@Suite("비행 화면")
+struct FlightModelTests {
+    /// 김포에서 제주로 갈 준비를 마친 모델.
+    private func ready(_ clock: Clock) throws -> TodayModel {
+        let model = try makeModel(clock)
+        let flights = model.flights
+        flights.depart(from: flights.airports.airport("GMP")!)
+        flights.choose(flights.reachable.first { $0.id == "CJU" }!)
+        flights.go(.seat)
+        flights.pick(seat: "3A")
+        return model
+    }
+
+    @Test("시간을 바꾸면 그 시간대의 목적지로 옮기고, 검색으로 고르면 시간이 따라온다")
+    func booking() throws {
+        let model = try makeModel(Clock("2026-11-23 10:00"))
+        let flights = model.flights
+        #expect(flights.origin == nil)
+        flights.go(.seat)
+        #expect(flights.stage == .booking)
+        flights.depart(from: flights.airports.airport("GMP")!)
+        #expect(flights.minimumMinutes == 20)
+        #expect(flights.nearby.allSatisfy { abs($0.minutes - 50) <= 10 })
+        #expect(flights.destination != nil)
+        flights.setMinutes(0)
+        #expect(flights.minutes == 20)
+        flights.query = "하네다"
+        flights.choose(try #require(flights.found.first))
+        #expect(flights.destination?.id == "HND")
+        #expect(flights.minutes == 105)
+        flights.setMode(.time)
+        #expect(flights.destination?.id == "HND")
+        flights.draw()
+        #expect(flights.destination?.id != "HND")
+    }
+
+    @Test("이륙부터 착륙까지: 습관은 달성, 고른 할 일만 끝내고 도착지에서 다시 출발한다")
+    func fullFlight() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let model = try ready(clock)
+        #expect(model.add("~읽기"))
+        #expect(model.add("보고서"))
+        #expect(model.add("장보기"))
+        let flights = model.flights
+        for choice in flights.choices { flights.toggle(choice.link) }
+        #expect(flights.links.count == 3)
+        flights.go(.pass)
+        flights.takeOff()
+        #expect(flights.progress?.phase == .flying)
+        #expect(flights.stage == .booking)
+        clock.set("2026-11-23 11:00")
+        #expect(flights.progress?.phase == .arrived)
+        let links = try #require(flights.active?.links)
+        let done = Set(links.filter { flights.choice($0).title != "장보기" })
+        flights.land(.done, done: done)
+        #expect(flights.active == nil)
+        #expect(flights.finished?.destination == "CJU")
+        #expect(Set(model.items.filter(\.isComplete).map(\.title)) == ["읽기", "보고서"])
+        flights.prepareNext()
+        #expect(flights.origin?.code == "CJU")
+        #expect(flights.finished == nil)
+        #expect(flights.links.isEmpty)
+    }
+
+    @Test("건너뛰면 빈 습관만 건너뜀이 되고, 이미 고른 습관은 그대로다")
+    func skipped() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let model = try ready(clock)
+        #expect(model.add("~읽기"))
+        #expect(model.add("~달리기"))
+        let flights = model.flights
+        for choice in flights.choices { flights.toggle(choice.link) }
+        flights.takeOff()
+        let run = try #require(model.items.first { $0.title == "달리기" })
+        guard case .routine(let id) = run.id else { return }
+        model.setStatus(id, to: .rest)
+        clock.set("2026-11-23 11:00")
+        flights.land(.skipped, done: [])
+        #expect(model.items.first { $0.title == "읽기" }?.kind == .routine(.skipped))
+        #expect(model.items.first { $0.title == "달리기" }?.kind == .routine(.rest))
+    }
+
+    @Test("새벽 4시를 넘겨 착륙해도 습관은 이륙한 날에 남는다")
+    func overnight() throws {
+        let clock = Clock("2026-11-24 03:30")
+        let model = try ready(clock)
+        #expect(model.add("~읽기"))
+        let flights = model.flights
+        let link = try #require(flights.choices.first?.link)
+        flights.toggle(link)
+        flights.takeOff()
+        clock.set("2026-11-24 04:30")
+        model.tick()
+        flights.land(.done, done: [link])
+        #expect(try model.store.record(ofRoutine: link.ownerID, on: day("2026-11-23"))?.status == .done)
+        #expect(try model.store.record(ofRoutine: link.ownerID, on: day("2026-11-24")) == nil)
+    }
+
+    @Test("비행 중에 지운 할 일이 있어도 착륙한다")
+    func deletedLink() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let model = try ready(clock)
+        #expect(model.add("보고서"))
+        let flights = model.flights
+        let link = try #require(flights.choices.first?.link)
+        flights.toggle(link)
+        flights.takeOff()
+        model.delete(.task(link.ownerID))
+        #expect(flights.summary(of: [link]) == "지운 일")
+        clock.set("2026-11-23 11:00")
+        flights.land(.done, done: [link])
+        #expect(flights.active == nil)
+        #expect(flights.missed == [link])
+        #expect(model.errorMessage == nil)
+    }
+
+    @Test("지난 날을 보다가 비행으로 돌아오면 오늘 할 일을 연결한다")
+    func backToToday() throws {
+        let model = try ready(Clock("2026-11-23 10:00"))
+        #expect(model.add("보고서"))
+        model.show(place: .today)
+        model.show(day: day("2026-11-22"))
+        #expect(model.flights.stage == .seat)
+        model.show(place: .flight)
+        #expect(model.isToday)
+        #expect(model.flights.choices.map(\.title) == ["보고서"])
+    }
+
+    @Test("도시 이름 뒤의 조사")
+    func josa() {
+        #expect(["제주", "서울", "홍콩", "Paris"].map(Josa.euro) == ["제주로", "서울로", "홍콩으로", "Paris로"])
+    }
+
+    @Test("포기하면 출발 공항에 남고, 할 일은 목록 색을 따른다")
+    func abandonAndColor() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let model = try ready(clock)
+        let list = try model.store.createList(name: "집")
+        _ = try model.store.createTask(TaskDraft(title: "청소", dueDay: day("2026-11-23"), listID: list.id))
+        model.reload()
+        let flights = model.flights
+        #expect(flights.choices.first?.color == list.color)
+        model.setListColor(list.id, to: 4)
+        #expect(flights.choices.first?.color == 4)
+        flights.takeOff()
+        clock.set("2026-11-23 10:10")
+        flights.abandon()
+        #expect(flights.finished?.progress(at: clock.now).phase == .abandoned)
+        #expect(flights.origin?.code == "GMP")
+    }
+}

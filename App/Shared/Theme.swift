@@ -38,6 +38,29 @@ enum Theme {
         static let statusSkipped = Color(light: 0x696270, dark: 0xA49DAB)
         static let onStatus = Color(light: 0xFFFFFF, dark: 0x201E24)
 
+        // 목록·루틴 묶음에 정하는 색. 할 일·습관이 따른다.
+        static let label1 = Color(light: 0x0A6A8F, dark: 0x74C7E6)
+        static let label2 = Color(light: 0x1F7A4D, dark: 0x5CC98F)
+        static let label3 = Color(light: 0x8F6400, dark: 0xE0B04A)
+        static let label4 = Color(light: 0xA33F6B, dark: 0xEE8FB8)
+        static let label5 = Color(light: 0x5B4CB0, dark: 0xA99BF0)
+        static let label6 = Color(light: 0xB04E1F, dark: 0xF09A6A)
+
+        /// 색 번호의 색. 색을 정하지 않은 항목은 강조색이다.
+        static func label(_ number: Int?) -> Color {
+            switch number {
+            case 1: label1
+            case 2: label2
+            case 3: label3
+            case 4: label4
+            case 5: label5
+            case 6: label6
+            default: accent
+            }
+        }
+
+        static let mapSea = Color(light: 0xDCE8EE, dark: 0x18262E)
+
         static let overlay = Color(light: 0x25212A, lightOpacity: 0.28, dark: 0x000000, darkOpacity: 0.52)
         static let shadow = Color(light: 0x25212A, lightOpacity: 0.16, dark: 0x000000, darkOpacity: 0.48)
     }
@@ -57,7 +80,7 @@ enum Theme {
 
     /// 글자 크기와 줄 높이.
     enum TextStyle {
-        case caption, body, rowTitle, popoverTitle, largeTitle, timer, screenTitle, stat
+        case caption, body, rowTitle, popoverTitle, largeTitle, timer, screenTitle, stat, lcd, lcdLarge
 
         var size: CGFloat {
             switch self {
@@ -69,6 +92,8 @@ enum Theme {
             case .timer: 48
             case .screenTitle: 20
             case .stat: 28
+            case .lcd: 28
+            case .lcdLarge: 44
             }
         }
 
@@ -82,6 +107,8 @@ enum Theme {
             case .timer: 56
             case .screenTitle: 28
             case .stat: 36
+            case .lcd: 32
+            case .lcdLarge: 48
             }
         }
 
@@ -93,7 +120,8 @@ enum Theme {
             case .rowTitle: .body
             case .popoverTitle: .headline
             case .largeTitle, .stat: .largeTitle
-            case .timer: .largeTitle
+            case .timer, .lcdLarge: .largeTitle
+            case .lcd: .title
             case .screenTitle: .title2
             }
         }
@@ -103,10 +131,15 @@ enum Theme {
         .custom(weight.postScriptName, size: style.size, relativeTo: style.relative)
     }
 
-    /// 앱 번들의 프리텐다드를 등록한다. 앱이 켜질 때 한 번 부른다.
+    /// 비행 화면의 LCD 글자(공항 코드와 숫자)만 쓴다. 한글은 없다.
+    static func lcd(_ style: TextStyle = .lcd) -> Font {
+        .custom("Doto-Medium", size: style.size, relativeTo: style.relative)
+    }
+
+    /// 앱 번들의 프리텐다드와 Doto를 등록한다. 앱이 켜질 때 한 번 부른다.
     static func registerFonts() {
-        for name in ["Pretendard-Regular", "Pretendard-Medium"] {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "otf") else { continue }
+        for (name, type) in [("Pretendard-Regular", "otf"), ("Pretendard-Medium", "otf"), ("Doto-Medium", "ttf")] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: type) else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
     }
@@ -166,6 +199,16 @@ enum Theme {
         static let widthForm: CGFloat = 520
         static let widthFormLabel: CGFloat = 80
 
+        // 비행
+        static let heightFlightMap: CGFloat = 300
+        static let widthTimeRuler: CGFloat = 64
+        static let wheelRow: CGFloat = 32
+        static let seat: CGFloat = 36
+        static let widthPass: CGFloat = 320
+        static let heightBarcode: CGFloat = 36
+        static let hold: CGFloat = 56
+        static let plane: CGFloat = 28
+
         // Mac 창 기본 크기(목업 기기 크기와 같다)
         static let macWindowWidth: CGFloat = 1120
         static let macWindowHeight: CGFloat = 760
@@ -193,6 +236,8 @@ enum Theme {
 
     enum Motion {
         static let fast: Double = 0.12
+        static let tear: Double = 0.6
+        static let hold: Double = 1.5
     }
 }
 

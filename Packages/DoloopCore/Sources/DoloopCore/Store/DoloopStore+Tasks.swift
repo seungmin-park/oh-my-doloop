@@ -359,41 +359,43 @@ extension DoloopStore {
     public func completeTask(id: String, on day: LogicalDay? = nil) throws {
         let target = day ?? today()
         guard target <= today() else { throw DoloopError.futureDay }
-        try write { db, log in
-            let task = try activeTask(db, id: id)
-            guard task.repeatRule != nil else {
-                guard task.completedDay == nil else { return }
-                try log.apply(db, .task, id: id, fields: ["completed_day": target.description.databaseValue])
-                return
-            }
-            guard try !Self.isCompleted(db, task: task, day: target) else { return }
-            if let rule = task.repeatRule, rule.countsFromCompletion, let due = task.dueDay {
-                // 끝낸 날 기준 반복은 남은 한 회차를 늦게 끝내도 되고, 끝낸 날에서 다음 마감일을 센다.
-                guard due <= target,
-                      rule.isWithinLimit(due, anchor: due, completions: try Self.completionCount(db, taskID: id))
-                else { throw DoloopError.notScheduled }
-                try log.apply(db, .taskCompletion, id: Self.completionID(taskID: id, day: target), fields: [
-                    "task_id": id.databaseValue,
-                    "day": target.description.databaseValue,
-                    "completed_at": log.now.databaseValue,
-                    "prior_due_day": due.description.databaseValue,
-                ])
-                let done = try Self.completionCount(db, taskID: id)
-                if let next = rule.nextDue(afterCompleting: target, completions: done) {
-                    try log.apply(db, .task, id: id, fields: ["due_day": next.description.databaseValue])
-                } else {
-                    // 횟수를 다 채웠다. 마감일을 끝낸 날에 두어 더는 남은 회차가 없게 한다.
-                    try log.apply(db, .task, id: id, fields: ["due_day": target.description.databaseValue])
-                }
-                return
-            }
-            guard try Self.isDue(db, task: task, day: target) else { throw DoloopError.notScheduled }
+        try write { db, log in try completeTask(db, log, id: id, day: target) }
+    }
+
+    func completeTask(_ db: Database, _ log: ChangeWriter, id: String, day target: LogicalDay) throws {
+        let task = try activeTask(db, id: id)
+        guard task.repeatRule != nil else {
+            guard task.completedDay == nil else { return }
+            try log.apply(db, .task, id: id, fields: ["completed_day": target.description.databaseValue])
+            return
+        }
+        guard try !Self.isCompleted(db, task: task, day: target) else { return }
+        if let rule = task.repeatRule, rule.countsFromCompletion, let due = task.dueDay {
+            // 끝낸 날 기준 반복은 남은 한 회차를 늦게 끝내도 되고, 끝낸 날에서 다음 마감일을 센다.
+            guard due <= target,
+                  rule.isWithinLimit(due, anchor: due, completions: try Self.completionCount(db, taskID: id))
+            else { throw DoloopError.notScheduled }
             try log.apply(db, .taskCompletion, id: Self.completionID(taskID: id, day: target), fields: [
                 "task_id": id.databaseValue,
                 "day": target.description.databaseValue,
                 "completed_at": log.now.databaseValue,
+                "prior_due_day": due.description.databaseValue,
             ])
+            let done = try Self.completionCount(db, taskID: id)
+            if let next = rule.nextDue(afterCompleting: target, completions: done) {
+                try log.apply(db, .task, id: id, fields: ["due_day": next.description.databaseValue])
+            } else {
+                // 횟수를 다 채웠다. 마감일을 끝낸 날에 두어 더는 남은 회차가 없게 한다.
+                try log.apply(db, .task, id: id, fields: ["due_day": target.description.databaseValue])
+            }
+            return
         }
+        guard try Self.isDue(db, task: task, day: target) else { throw DoloopError.notScheduled }
+        try log.apply(db, .taskCompletion, id: Self.completionID(taskID: id, day: target), fields: [
+            "task_id": id.databaseValue,
+            "day": target.description.databaseValue,
+            "completed_at": log.now.databaseValue,
+        ])
     }
 
     /// 한 번 하는 일은 끝낸 날과 상관없이 되돌린다. 반복하는 일은 그날의 완료만 되돌린다.

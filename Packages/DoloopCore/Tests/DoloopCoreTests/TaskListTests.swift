@@ -424,6 +424,33 @@ struct MigrationTests {
         #expect(try store.folders().map(\.name) == ["받은 폴더"])
     }
 
+    @Test("어느 예전 버전에 머물다 업데이트해도 그동안 받은 비행과 색이 채워진다", arguments: [
+        "v2-sync", "v3-tasks", "v4-routines", "v5-trash", "v6-calendar", "v7-flight",
+    ])
+    func replayNewerTables(version: String) throws {
+        let clock = TestClock("2026-11-23 10:00")
+        let newer = try makeStore(device: "mac", clock: clock)
+        let list = try newer.createList(name: "집")
+        try newer.setListColor(id: list.id, to: 4)
+        let flight = try newer.takeOff(FlightPlan(origin: "GMP", destination: "CJU"))
+
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("doloop-old-\(UUID().uuidString).sqlite").path
+        do {
+            let queue = try DatabaseQueue(path: path)
+            try Schema.migrator.migrate(queue, upTo: version)
+            try queue.write { db in
+                for entry in try newer.changeLog() {
+                    try db.execute(sql: """
+                        INSERT INTO change_log (change_id, device_id, timestamp, entity, entity_id, field, value) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, arguments: [entry.id, entry.deviceID, entry.timestamp, entry.entity, entry.entityID, entry.field, entry.value.databaseValue])
+                }
+            }
+        }
+        let store = try makeStore(device: "iphone", clock: clock, path: path)
+        #expect(try store.lists().first?.color == 4)
+        #expect(try store.activeFlight() == flight)
+    }
+
     @Test("끝낸 날 기준이나 횟수 제한이 붙은 반복은 예전 버전이 모르는 종류 이름으로 저장한다")
     func extendedKind() throws {
         let plain = try RepeatRule(.everyDays(2)).storageValue

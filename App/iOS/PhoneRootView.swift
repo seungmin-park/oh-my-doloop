@@ -38,6 +38,15 @@ struct PhoneRootView: View {
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel("캘린더")
+                        Button {
+                            path = [.flight]
+                        } label: {
+                            Image(systemName: "airplane")
+                                .font(.system(size: Theme.Icon.sidebar))
+                                .frame(minWidth: Theme.Size.touch, minHeight: Theme.Size.touch)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("비행")
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.Colors.textSecondary)
@@ -51,8 +60,20 @@ struct PhoneRootView: View {
                     .buttonStyle(.plain)
                     .padding(.trailing, Theme.Space.s4)
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let flight = model.flights.active {
+                        FlyingBar(model: model.flights, flight: flight) { path = [.flight] }
+                    }
+                }
                 .navigationDestination(for: Place.self) { place in
-                    if place == .calendar {
+                    if place == .flight {
+                        FlightView(model: model.flights)
+                            .navigationTitle("")
+                            .navigationBarTitleDisplayMode(.inline)
+                            // 좌석·탑승권 단계는 화면 안의 뒤로 버튼으로 한 단계씩 돌아간다.
+                            .navigationBarBackButtonHidden(model.flights.isPreparing)
+                            .onAppear { if model.place != .flight { model.show(place: .flight) } }
+                    } else if place == .calendar {
                         CalendarView(model: model, isCompact: true, onOpenTask: { model.selection = .task($0); detail = $0 })
                             .navigationTitle("")
                             .navigationBarTitleDisplayMode(.inline)
@@ -172,6 +193,7 @@ struct PhonePlaces: View {
                     ForEach(model.lists.filter { $0.folderID == nil }) { list in
                         chip(.list(list.id), list.name, count: model.listCounts[list.id])
                             .contextMenu {
+                                LabelColorMenu(color: list.color) { model.setListColor(list.id, to: $0) }
                                 Button("목록 지우기", role: .destructive) { model.deleteList(list.id) }
                             }
                     }

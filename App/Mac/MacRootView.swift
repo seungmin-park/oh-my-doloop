@@ -10,28 +10,7 @@ struct MacRootView: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-                .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
-        } content: {
-            content
-                .focusable()
-                .focusEffectDisabled()
-                .onKeyPress(characters: .init(charactersIn: "1230")) { press in
-                    statusKey(press.characters)
-                }
-                .onDeleteCommand {
-                    switch model.selection {
-                    case .task(let id)? where model.place != .today: model.deleteTask(id)
-                    case let id?: model.delete(id)
-                    case nil: break
-                    }
-                }
-                .navigationSplitViewColumnWidth(min: Theme.Size.widthForm, ideal: Theme.Size.widthForm + Theme.Size.widthDetail)
-        } detail: {
-            DetailPane(model: model, onEdit: { editing = $0 })
-                .navigationSplitViewColumnWidth(Theme.Size.widthDetail)
-        }
+        columns
         .navigationTitle("")
         .overlay(alignment: .bottom) { toast }
         .sheet(item: $editing) { id in
@@ -52,6 +31,41 @@ struct MacRootView: View {
         .font(Theme.font(.body))
         .foregroundStyle(Theme.Colors.textPrimary)
         .tint(Theme.Colors.accent)
+    }
+
+    /// 비행 화면은 상세 칸 없이 넓게 쓴다. 다른 곳은 3단이다.
+    @ViewBuilder private var columns: some View {
+        if model.place == .flight {
+            NavigationSplitView {
+                sidebar
+                    .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
+            } detail: {
+                FlightView(model: model.flights)
+            }
+        } else {
+            NavigationSplitView {
+                sidebar
+                    .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
+            } content: {
+                content
+                    .focusable()
+                    .focusEffectDisabled()
+                    .onKeyPress(characters: .init(charactersIn: "1230")) { press in
+                        statusKey(press.characters)
+                    }
+                    .onDeleteCommand {
+                        switch model.selection {
+                        case .task(let id)? where model.place != .today: model.deleteTask(id)
+                        case let id?: model.delete(id)
+                        case nil: break
+                        }
+                    }
+                    .navigationSplitViewColumnWidth(min: Theme.Size.widthForm, ideal: Theme.Size.widthForm + Theme.Size.widthDetail)
+            } detail: {
+                DetailPane(model: model, onEdit: { editing = $0 })
+                    .navigationSplitViewColumnWidth(Theme.Size.widthDetail)
+            }
+        }
     }
 
     private var sidebar: some View {

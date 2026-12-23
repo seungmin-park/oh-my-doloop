@@ -16,6 +16,8 @@ struct AirportTests {
         #expect(airports.search("sin").first?.code == "SIN")
         #expect(airports.search("도쿄 하네다").map(\.code) == ["HND"])
         #expect(airports.search("  ").isEmpty)
+        #expect(airports.nearest(latitude: 33.5, longitude: 126.5, within: 50)?.code == "CJU")
+        #expect(airports.nearest(latitude: 30, longitude: -160, within: 300) == nil)
     }
 
     @Test("대권 거리와 비행 시간")
@@ -120,7 +122,7 @@ struct FlightTests {
         #expect(progress.fraction == 1)
         #expect(progress.flownKm == extended.distanceKm)
         clock.set("2026-11-23 12:00")
-        let landed = try store.landFlight(id: id, .done).progress(at: at("15:00"))
+        let landed = try store.landFlight(id: id, .done).flight.progress(at: at("15:00"))
         #expect(landed.phase == .landed(.done))
         #expect(landed.flownSeconds == 59 * 60)
         #expect(landed.endedAt == at("11:40"))
@@ -189,6 +191,25 @@ struct FlightTests {
         missing.links = [FlightLink(.task, id: "없음")]
         #expect(throws: DoloopError.notFound) { try other.takeOff(missing) }
         #expect(try other.activeFlight() == nil)
+    }
+
+    @Test("착륙과 연결 기록을 함께 남기고, 못 남긴 항목을 돌려준다")
+    func landingRecords() throws {
+        let clock = TestClock("2026-11-23 10:00")
+        let store = try makeStore(clock: clock)
+        let routine = try store.createRoutine(RoutineDraft(title: "읽기", repeatRule: try daily()), startDay: day("2026-11-20")).id
+        let task = try store.createTask(TaskDraft(title: "보고서")).id
+        let gone = try store.createTask(TaskDraft(title: "지울 일")).id
+        var plan = jeju
+        plan.links = [FlightLink(.routine, id: routine), FlightLink(.task, id: task), FlightLink(.task, id: gone)]
+        let id = try store.takeOff(plan).id
+        try store.deleteTask(id: gone)
+        clock.set("2026-11-23 11:00")
+        let landed = try store.landFlight(id: id, .done, done: Set(plan.links))
+        #expect(landed.missed == [FlightLink(.task, id: gone)])
+        #expect(try store.record(ofRoutine: routine, on: day("2026-11-23"))?.status == .done)
+        #expect(try store.task(id: task)?.completedDay == day("2026-11-23"))
+        #expect(throws: DoloopError.flightState) { try store.landFlight(id: id, .done, done: Set(plan.links)) }
     }
 
     @Test("시계가 뒤로 가도 사건 순서가 지켜진다")
@@ -272,6 +293,28 @@ struct FlightTests {
         #expect(progress.phase == .flying)
         #expect(progress.flownSeconds == 1_200)
         #expect(progress.pausedSeconds == 600)
+    }
+
+    @Test("한쪽은 달성, 다른 쪽은 나중에 건너뛰기로 착륙해도 습관의 달성이 남는다")
+    func mergeOutcomes() throws {
+        let (clockA, clockB) = (TestClock("2026-11-23 10:00"), TestClock("2026-11-23 10:00"))
+        let a = try makeStore(device: "mac", clock: clockA)
+        let b = try makeStore(device: "iphone", clock: clockB)
+        let routine = try a.createRoutine(RoutineDraft(title: "읽기", repeatRule: try daily()), startDay: day("2026-11-20")).id
+        var plan = jeju
+        plan.links = [FlightLink(.routine, id: routine)]
+        let id = try a.takeOff(plan).id
+        try exchange(a, b, 1)
+        clockA.set("2026-11-23 10:50")
+        try a.landFlight(id: id, .done, done: Set(plan.links))
+        clockB.set("2026-11-23 10:55")
+        try b.landFlight(id: id, .skipped)
+        #expect(try b.record(ofRoutine: routine, on: day("2026-11-23"))?.status == .skipped)
+        try exchange(a, b, 2)
+        for store in [a, b] {
+            #expect(try store.flight(id: id)?.progress(at: at("12:00")).phase == .landed(.done))
+            #expect(try store.record(ofRoutine: routine, on: day("2026-11-23"))?.status == .done)
+        }
     }
 
     @Test("한쪽에서 정지한 비행을 다른 쪽에서 착륙하면 거리는 전부, 시간은 정지를 빼고 센다")

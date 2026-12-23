@@ -171,6 +171,15 @@ extension TodayModel {
         }
     }
 
+    func setRoutineGroupColor(_ id: String, to color: Int?) {
+        guard let group = routineGroups.first(where: { $0.id == id }), group.color != color else { return }
+        perform {
+            try store.setRoutineGroupColor(id: id, to: color)
+        } toast: {
+            Toast(message: "색을 바꿨습니다") { [store] in try store.setRoutineGroupColor(id: id, to: group.color) }
+        }
+    }
+
     func deleteRoutineGroup(_ id: String) {
         guard let group = routineGroups.first(where: { $0.id == id }) else { return }
         moveToTrash(.routineGroup, id: id, message: "\(Josa.eulReul(group.title)) 휴지통으로 옮겼습니다. 습관은 그대로 남습니다") {
