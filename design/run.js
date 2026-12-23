@@ -51,7 +51,7 @@ function renderMain() {
       <span class="focus-ring__time" data-clock>${clock(left)}</span>
     </div>
     <div class="focus-actions">
-      <button class="btn" data-skip>건너뛰기</button>
+      <button class="btn" data-skip>넘기기</button>
       ${timeUp ? '<button class="btn btn--primary btn--wide" data-extend>5분 더</button>' : `<button class="btn btn--primary btn--wide" data-play>${running ? "일시정지" : left < total ? "이어서" : "시작"}</button>`}
       <button class="btn" data-done>달성하고 다음</button>
     </div>`;
@@ -106,7 +106,7 @@ document.addEventListener("click", (e) => {
     timer = setInterval(tick, 1000);
     renderMain();
   } else if (e.target.closest("[data-done]")) advance("done");
-  else if (e.target.closest("[data-skip]")) advance("skipped");
+  else if (e.target.closest("[data-skip]")) advance("empty");
   else if (e.target.closest("[data-restart]")) {
     steps.forEach((s) => { s.state = "empty"; });
     current = 0;

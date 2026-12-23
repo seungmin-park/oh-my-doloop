@@ -424,8 +424,8 @@ struct MigrationTests {
         #expect(try store.folders().map(\.name) == ["받은 폴더"])
     }
 
-    @Test("어느 예전 버전에 머물다 업데이트해도 그동안 받은 비행과 색이 채워진다", arguments: [
-        "v2-sync", "v3-tasks", "v4-routines", "v5-trash", "v6-calendar", "v7-flight",
+    @Test("어느 예전 버전에 머물다 업데이트해도 그동안 받은 비행, 색, 습관 시간, 마감이 채워진다", arguments: [
+        "v2-sync", "v3-tasks", "v4-routines", "v5-trash", "v6-calendar", "v7-flight", "v8-label-color",
     ])
     func replayNewerTables(version: String) throws {
         let clock = TestClock("2026-11-23 10:00")
@@ -433,6 +433,10 @@ struct MigrationTests {
         let list = try newer.createList(name: "집")
         try newer.setListColor(id: list.id, to: 4)
         let flight = try newer.takeOff(FlightPlan(origin: "GMP", destination: "CJU"))
+        let today = day("2026-11-23")
+        let habit = try newer.createRoutine(RoutineDraft(title: "읽기", repeatRule: try daily(), minutes: 20), startDay: today).id
+        try newer.finishRunStep(routineID: habit, on: today, seconds: 90)
+        try newer.closeDay(today, note: "산책했다")
 
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("doloop-old-\(UUID().uuidString).sqlite").path
         do {
@@ -449,6 +453,9 @@ struct MigrationTests {
         let store = try makeStore(device: "iphone", clock: clock, path: path)
         #expect(try store.lists().first?.color == 4)
         #expect(try store.activeFlight() == flight)
+        #expect(try store.versions(ofRoutine: habit).last?.minutes == 20)
+        #expect(try store.runSteps(on: today) == newer.runSteps(on: today))
+        #expect(try store.dayClosing(on: today) == newer.dayClosing(on: today))
     }
 
     @Test("끝낸 날 기준이나 횟수 제한이 붙은 반복은 예전 버전이 모르는 종류 이름으로 저장한다")

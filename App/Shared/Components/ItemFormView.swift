@@ -115,6 +115,14 @@ struct ItemFormView: View {
                 Stepper("\(form.maxCountPerDay)회", value: Binding(get: { form.maxCountPerDay }, set: { form.maxCountPerDay = $0; set(form) }), in: 1...9)
                     .accessibilityLabel("하루 횟수")
             }
+            FormRow("걸리는 시간") {
+                Stepper(
+                    "\(form.minutes ?? RoutineVersion.defaultMinutes)분",
+                    value: Binding(get: { form.minutes ?? RoutineVersion.defaultMinutes }, set: { form.minutes = $0; set(form) }),
+                    in: RoutineVersion.minuteRange
+                )
+                .accessibilityLabel("순서대로 실행할 때 걸리는 시간")
+            }
             FormRow("반복") {
                 RepeatEditor(kind: Binding(get: { form.repeatKind }, set: { form.repeatKind = $0; set(form) }))
             }

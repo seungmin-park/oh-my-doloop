@@ -21,6 +21,8 @@ enum ChangeEntity: String, CaseIterable {
     case flight
     case flightLink = "flight_link"
     case flightEvent = "flight_event"
+    case dayNote = "day_note"
+    case runStep = "run_step"
 }
 
 enum Schema {
@@ -60,6 +62,10 @@ enum Schema {
                 ALTER TABLE task_list ADD COLUMN color INTEGER;
                 ALTER TABLE routine_group ADD COLUMN color INTEGER;
                 """)
+            try replayLog(db)
+        }
+        migrator.registerMigration("v9-closing") { db in
+            try db.execute(sql: v9Closing)
             try replayLog(db)
         }
         return migrator
@@ -224,6 +230,30 @@ enum Schema {
         deleted_at INTEGER,
         purged_at INTEGER
     ) STRICT;
+    """
+
+    /// 습관 시간, 순서대로 실행, 하루 마감. v1의 day_note는 쓰는 곳이 없어 비어 있다.
+    private static let v9Closing = """
+    DROP TABLE day_note;
+
+    -- id는 날짜다. closed_at이 비면 마치지 않았거나 다시 연 날이다.
+    CREATE TABLE day_note (
+        id TEXT PRIMARY KEY CHECK (id GLOB \(dayPattern)),
+        note TEXT,
+        closed_at INTEGER
+    ) STRICT;
+
+    -- 순서대로 실행에서 습관을 끝낼 때마다 한 줄. 추가만 하고 고치지 않는다.
+    CREATE TABLE run_step (
+        id TEXT PRIMARY KEY,
+        routine_id TEXT,
+        day TEXT CHECK (day IS NULL OR day GLOB \(dayPattern)),
+        seconds REAL CHECK (seconds IS NULL OR seconds >= 0),
+        finished_at INTEGER
+    ) STRICT;
+    CREATE INDEX run_step_day ON run_step (day);
+
+    ALTER TABLE routine_version ADD COLUMN minutes INTEGER CHECK (minutes IS NULL OR minutes >= 0);
     """
 
     /// 비행(집중 기록). v1의 focus_session은 쓰는 곳이 없어 비어 있다.

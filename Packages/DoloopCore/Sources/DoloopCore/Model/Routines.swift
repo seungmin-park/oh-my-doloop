@@ -46,6 +46,11 @@ public struct RoutineVersion: Hashable, Identifiable, Sendable {
     public var maxTitle: String?
     /// 이 습관이 나오는 모드. 비어 있으면 모든 모드에 나온다. 기본 모드는 `Mode.defaultID`다.
     public var modeIDs: Set<String>
+    /// 순서대로 실행할 때 쓰는 시간(분). 정하지 않았으면 `defaultMinutes`다.
+    public var minutes: Int?
+
+    public static let defaultMinutes = 1
+    public static let minuteRange = 1...300
 
     /// 그날의 모드(`nil`이면 기본 모드)에 나오는가.
     public func appears(inMode modeID: String?) -> Bool {

@@ -30,7 +30,7 @@ extension TodayModel {
                 place = .inbox
                 placeTasks = try store.openTasks(inList: nil)
             }
-        case .completed, .trash, .calendar, .flight:
+        case .completed, .trash, .calendar, .flight, .run, .closing:
             placeTasks = []
         }
         doneTodayIDs = Set(try store.tasks(on: today).filter(\.isCompleted).map(\.task.id))
@@ -42,8 +42,8 @@ extension TodayModel {
 
     func show(place newPlace: Place) {
         place = newPlace
-        // 비행에는 오늘 할 일을 연결하므로 지난 날을 보고 있었어도 오늘로 돌아온다.
-        if newPlace == .today || newPlace == .flight, !isToday { show(day: today) }
+        // 비행·실행·마감은 오늘 일을 다루므로 지난 날을 보고 있었어도 오늘로 돌아온다.
+        if [.today, .flight, .run, .closing].contains(newPlace), !isToday { show(day: today) }
         reload()
     }
 
@@ -57,6 +57,8 @@ extension TodayModel {
         case .trash: "휴지통"
         case .calendar: "캘린더"
         case .flight: "비행"
+        case .run: "루틴 실행"
+        case .closing: "하루 마감"
         }
     }
 

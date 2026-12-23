@@ -86,6 +86,12 @@ enum DayText {
         "\(day.month)월 \(day.day)일"
     }
 
+    /// 24시간제 시각 `19:12`. 일정과 습관의 시각 표기와 같다.
+    static func clock(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
     /// 오래 쌓이는 기록의 날짜. 올해가 아니면 연도를 붙인다.
     static func dated(_ day: LogicalDay, now: LogicalDay = LogicalDay(date: .now, timeZone: .current)) -> String {
         day.year == now.year ? short(day) : "\(day.year)년 \(short(day))"

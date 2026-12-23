@@ -198,18 +198,19 @@ extension DoloopStore {
 
     // MARK: 신호등
 
-    /// 날짜마다 하루 요약. 아직 오지 않은 날은 색이 없다. 오늘은 끝나지 않았으므로 빨강 대신 색을 비운다.
+    /// 날짜마다 하루 요약. 아직 오지 않은 날은 색이 없다. 오늘은 마감하기 전까지 끝나지 않았으므로 빨강 대신 색을 비운다.
     public func daySummaries(from start: LogicalDay, through end: LogicalDay) throws -> [DaySummary] {
         let today = today()
         return try dbQueue.read { db in
             let threshold = try Self.greenThreshold(db)
+            let isOpen = try !Self.closing(db, on: today).isClosed
             var result: [DaySummary] = []
             var day = start
             while day <= end {
                 if day > today {
                     result.append(DaySummary(day: day, light: .empty, doneCount: 0, restCount: 0, totalCount: 0))
                 } else {
-                    result.append(Self.summary(day: day, occurrences: try Self.occurrences(db, on: day), threshold: threshold, isToday: day == today))
+                    result.append(Self.summary(day: day, occurrences: try Self.occurrences(db, on: day), threshold: threshold, isToday: day == today && isOpen))
                 }
                 day = day.adding(days: 1)
             }
@@ -255,7 +256,7 @@ extension DoloopStore {
     ///
     /// - 달성은 연속을 1 늘리고, 연속이 3의 배수가 될 때마다 방패를 하나 얻는다(최대 2개).
     /// - 쉼과 건너뜀, 예정이 없는 날은 끊지도 늘리지도 않는다.
-    /// - 예정된 날을 비운 채 지나가면 방패를 하나 써서 막고, 방패가 없으면 끊긴다. 오늘은 아직 지나가지 않았다.
+    /// - 예정된 날을 비운 채 지나가면 방패를 하나 써서 막고, 방패가 없으면 끊긴다. 오늘은 마감하기 전까지 지나가지 않은 날이다.
     /// - 주 n회는 한 주(월~일)가 다 지났는데 달성·쉼·건너뜀이 n번에 못 미치면 일요일에 한 번 빠진 것으로 본다.
     ///   모드 때문에 나오지 않은 날이 있으면 나온 날 수까지만 요구한다. 습관을 주 중간에 시작한 첫 주는 보지 않는다.
     public func routineHistory(id: String) throws -> RoutineHistory {
@@ -274,13 +275,16 @@ extension DoloopStore {
                 records[record.day] = record
             }
             let modes = routine.startDay <= end ? try Self.modeIDs(db, from: routine.startDay, through: end) : [:]
-            return Self.history(routine: routine, through: end, today: today, versions: versions, records: records, modes: modes)
+            // 마감한 오늘은 지나간 날로 본다.
+            let unfinished = try Self.closing(db, on: today).isClosed ? today.adding(days: 1) : today
+            return Self.history(routine: routine, through: end, today: unfinished, versions: versions, records: records, modes: modes)
         }
     }
 
     static func history(
         routine: Routine,
         through end: LogicalDay,
+        /// 아직 지나가지 않은 첫 날. 보통 오늘이고, 오늘을 마감했으면 내일이다.
         today: LogicalDay,
         versions: [RoutineVersion],
         records: [LogicalDay: RoutineRecord],

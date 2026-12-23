@@ -220,6 +220,7 @@ enum Theme {
         static let hold: CGFloat = 56
         static let plane: CGFloat = 28
         static let window: CGFloat = 300
+        static let focusRing: CGFloat = 240
         static let globe: CGFloat = 320
         static let heightCard: CGFloat = 200
         static let widthWindowFrame: CGFloat = 18
