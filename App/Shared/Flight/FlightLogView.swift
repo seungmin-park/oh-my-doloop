@@ -105,8 +105,8 @@ struct FlightLogView: View {
                 }
                 .padding(.bottom, Theme.Space.s1)
                 if model.shownLog.isEmpty {
-                    Text(model.log.isEmpty ? "아직 끝낸 비행이 없습니다. 첫 비행을 떠나 보세요." : "조건에 맞는 비행이 없습니다.")
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                    ContentUnavailableView(model.log.isEmpty ? "아직 끝낸 비행이 없습니다" : "조건에 맞는 비행이 없습니다", systemImage: "airplane")
+                        .padding(.top, Theme.Space.s5)
                 }
                 ForEach(model.shownLog) { flight in
                     Button { picked = flight.id } label: {
@@ -165,7 +165,7 @@ private struct FlightTicket: View {
                         .foregroundStyle(Theme.Colors.label(model.color(of: flight.links)))
                     Text(flight.destination)
                 }
-                .font(Theme.lcd())
+                .font(Theme.font(.popoverTitle, .semibold))
                 Text(model.summary(of: flight.links))
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.Colors.textSecondary)
@@ -329,7 +329,7 @@ private struct AirportVisitsView: View {
     private func row(_ visit: AirportVisit) -> some View {
         HStack(spacing: Theme.Space.s2) {
             Text(visit.code)
-                .font(Theme.lcd())
+                .font(Theme.font(.popoverTitle, .semibold))
                 .frame(width: Theme.Size.widthTimeRuler, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.city(visit.code)).font(Theme.font(.rowTitle))

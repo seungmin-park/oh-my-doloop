@@ -13,11 +13,18 @@ struct TodayPhoneBar<ModeItems: View, MonthPicker: View>: ViewModifier {
     @ViewBuilder let modeItems: () -> ModeItems
     @ViewBuilder let monthPicker: () -> MonthPicker
     @Binding var showingMonth: Bool
+    @State private var isPastSky = false
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(model.isToday ? "오늘" : DayText.short(model.day))
-            .navigationSubtitle("\(DayText.long(model.day)), 루틴 \(model.routineDoneCount)/\(model.routineCount)")
+            // 큰 제목은 하늘 위에 있다. 하늘을 지나면 막대에 작은 제목이 나온다.
+            .navigationTitle(!isPastSky ? "" : model.isToday ? "오늘" : DayText.short(model.day))
+            .navigationBarTitleDisplayMode(.inline)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > Theme.Size.heightSky / 2 } action: { _, now in
+                withAnimation(.easeOut(duration: Theme.Motion.fast)) { isPastSky = now }
+            }
+            .scrollEdgeEffectHidden(!isPastSky, for: .top)
+            .toolbarColorScheme(isPastSky ? nil : .dark, for: .navigationBar)
             .toolbar {
                 // 동기화는 잘 되면 메뉴 안에 두고, 막히면 밖으로 꺼내 보인다.
                 if case .failed = syncStatus {

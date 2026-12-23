@@ -19,7 +19,7 @@
   font-display: swap;
 }
 
-/* 비행 화면의 LCD 숫자만 쓴다. 라이선스는 fonts/Doto-OFL.txt */
+/* 스케치에만 쓴다. 앱은 프리텐다드로 쓴다. 라이선스는 fonts/Doto-OFL.txt */
 @font-face {
   font-family: "Doto";
   src: url("fonts/Doto-400.woff2") format("woff2");

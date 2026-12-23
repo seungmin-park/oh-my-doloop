@@ -11,16 +11,22 @@ struct InFlightView: View {
     let flight: Flight
     var onLeave: (() -> Void)?
     @State private var now = Date()
-    @State private var viewing = Viewing.route
+    @State private var viewing = Viewing.window
     @State private var showingSettings = false
     @State private var showingSound = false
     @State private var confirmingAbandon = false
     @AppStorage("flight.awake") private var awake = AwakeMode.auto
     @AppStorage("flight.scenery") private var scenery = Scenery.cloud
+    @AppStorage("flight.sky") private var skyMode = SkyMode.journey
+    @State private var showsTools = true
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
 
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var height
-    /// 가로로 돌린 iPhone처럼 높이가 낮으면 정보판을 왼쪽에 둔다.
+    /// 가로로 돌린 iPhone처럼 높이가 낮으면 시간을 작게 쓴다.
     private var isShort: Bool { height == .compact }
     #else
     private let isShort = false
@@ -33,7 +39,15 @@ struct InFlightView: View {
             switch self {
             case .window: "창밖"
             case .route: "항로"
-            case .map: "지도"
+            case .map: "따라가기"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .window: "cloud.sun.fill"
+            case .route: "point.bottomleft.forward.to.point.topright.scurvepath.fill"
+            case .map: "location.north.line.fill"
             }
         }
     }
@@ -59,24 +73,70 @@ struct InFlightView: View {
     }
 
     private func flying(_ progress: FlightProgress) -> some View {
-        Group {
+        let elevation = FlightSky.elevation(of: flight, progress: progress, mode: skyMode, airports: model.airports, at: now)
+        let isRight = FlightSky.isRightSide(flight.seat)
+        return ZStack {
+            Group {
+                switch viewing {
+                case .window where scenery == .cloud:
+                    SkyView(elevation: elevation, azimuth: isRight ? FlightSky.sunSide : -FlightSky.sunSide, lift: -0.04, isMoving: progress.phase == .flying)
+                    WingView(elevation: elevation, isMirrored: isRight)
+                case .window:
+                    SatelliteScene(flight: flight, airports: model.airports, progress: progress)
+                case .route, .map:
+                    FlightMap(flight: flight, airports: model.airports, progress: progress, color: model.color(of: flight.links), followsPlane: viewing == .map, isBackdrop: true)
+                }
+                SkyShade(elevation: viewing == .window && scenery == .cloud ? elevation : SkyRules.stops[0]).allowsHitTesting(false)
+            }
+            .ignoresSafeArea()
+            // 지도는 손으로 옮길 수 있어야 하므로 하늘을 볼 때만 눌러서 버튼을 숨긴다.
             if viewing == .window {
-                CabinView(flight: flight, airports: model.airports, progress: progress, scenery: scenery)
-            } else {
-                FlightMap(flight: flight, airports: model.airports, progress: progress, color: model.color(of: flight.links), followsPlane: viewing == .map)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation { showsTools.toggle() } }
+                    .accessibilityHidden(true)
+            }
+            VStack(spacing: 0) {
+                readout(progress)
+                Spacer(minLength: 0)
+                VStack(spacing: isShort ? Theme.Space.s2 : Theme.Space.s5) {
+                    RouteLine(flight: flight, progress: progress, now: now)
+                    tools(progress)
+                        .opacity(isShowingTools ? 1 : 0)
+                        .allowsHitTesting(isShowingTools)
+                }
+                .frame(maxWidth: Theme.Size.widthForm)
+            }
+            .padding(.horizontal, Theme.Space.s5)
+            .padding(.vertical, Theme.Space.s3)
+        }
+        .foregroundStyle(Theme.Sky.ink)
+        .environment(\.colorScheme, .dark)
+        #if os(iOS)
+        .overlay(alignment: .topLeading) {
+            if let onLeave {
+                tool("chevron.down", "비행을 이어 두고 나가기", action: onLeave)
+                    .padding(.horizontal, Theme.Space.s4)
+                    .padding(.top, isShort ? Theme.Space.s2 : 0)
+                    .opacity(isShowingTools ? 1 : 0)
+                    .allowsHitTesting(isShowingTools)
+                    .environment(\.colorScheme, .dark)
             }
         }
-        .ignoresSafeArea(edges: .bottom)
-        #if os(iOS)
         .toolbarVisibility(.hidden, for: .tabBar, .navigationBar)
+        .modifier(DarkScreen())
+        #else
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #endif
-        .overlay(alignment: .top) { controls(progress) }
-        .overlay(alignment: FlightMetrics.actionOnTop ? .topLeading : isShort ? .bottomLeading : .bottom) {
-            board(progress)
-                .frame(maxWidth: Theme.Size.widthPass + Theme.Size.widthTimeRuler)
-                .padding(Theme.Space.s3)
-                .padding(.top, FlightMetrics.actionOnTop ? FlightMetrics.target + Theme.Space.s4 : 0)
+        // 하늘만 남도록 버튼은 잠시 뒤 숨는다. 누르면 다시 나온다.
+        .task(id: [showsTools, viewing == .window, progress.phase == .flying, showingSettings || showingSound]) {
+            guard showsTools else { return }
+            try? await Task.sleep(for: .seconds(Theme.Motion.hideTools))
+            if !Task.isCancelled { withAnimation { showsTools = false } }
         }
+        #if os(macOS)
+        .onContinuousHover { _ in if !showsTools { withAnimation { showsTools = true } } }
+        #endif
         .confirmationDialog("비행을 포기할까요?", isPresented: $confirmingAbandon, titleVisibility: .visible) {
             Button("포기", role: .destructive) { model.abandon() }
             Button("계속 비행", role: .cancel) {}
@@ -85,27 +145,82 @@ struct InFlightView: View {
         }
     }
 
-    private func controls(_ progress: FlightProgress) -> some View {
-        HStack(spacing: Theme.Space.s2) {
-            if let onLeave { tool("chevron.down", "비행을 이어 두고 나가기", action: onLeave) }
-            Picker("보기", selection: $viewing) {
-                ForEach(Viewing.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .background(Theme.Colors.bgRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-            Spacer()
-            #if os(iOS)
-            tool("rotate.right", "가로·세로 바꾸기") { Orientation.toggle() }
-            #endif
-            tool(hasSound ? "speaker.wave.2" : "speaker.slash", "기내 소리") { showingSound = true }
-                .popover(isPresented: $showingSound) { SoundPanel(flight: flight, progress: progress) }
-            tool("ellipsis", "비행 설정") { showingSettings = true }
-                .popover(isPresented: $showingSettings) { settings }
+    /// 지도를 보거나, 멈췄거나, 손쉬운 사용으로 조작할 때는 버튼을 숨기지 않는다.
+    private var isShowingTools: Bool {
+        showsTools || viewing != .window || showingSettings || showingSound || voiceOver || switchControl || flight.progress(at: now).phase != .flying
+    }
+
+    private func readout(_ progress: FlightProgress) -> some View {
+        let left = max(0, flight.distanceKm - progress.flownKm)
+        let clock = RunText.clock(progress.remainingSeconds.rounded(.up))
+        return VStack(spacing: 0) {
+            Text(model.summary(of: flight.links))
+                .font(Theme.font(.body, .semibold))
+                .lineLimit(1)
+                .padding(.horizontal, Theme.Size.touch)
+                .frame(minHeight: Theme.Size.touch)
+            Text(clock)
+                .font(Theme.font(isShort ? .timer : .flight, .semibold))
+                .monospacedDigit()
+                .contentTransition(.numericText(countsDown: true))
+                .animation(reduceMotion ? nil : .snappy, value: clock)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .accessibilityLabel("남은 시간")
+                .accessibilityValue(FlightText.duration(progress.remainingSeconds))
+                .accessibilityAddTraits(.updatesFrequently)
+            Text(status(progress, left: left))
+                .font(Theme.font(.rowTitle, .semibold))
+                .lineLimit(1)
         }
-        .shadow(color: Theme.Colors.shadow, radius: Theme.Shadow.raisedRadius, y: Theme.Shadow.raisedY)
-        .padding(Theme.Space.s3)
+        .shadow(color: Theme.Sky.shade.opacity(Theme.Sky.shadeTop), radius: Theme.Shadow.raisedRadius)
+        .allowsHitTesting(false)
+    }
+
+    private func status(_ progress: FlightProgress, left: Double) -> String {
+        if progress.phase == .paused { return "일시 정지했습니다" }
+        let destination = model.city(flight.destination)
+        if progress.fraction >= 1 { return "\(destination) 상공을 돌고 있습니다" }
+        return "\(destination)까지 \(FlightText.km(left))"
+    }
+
+    private func tools(_ progress: FlightProgress) -> some View {
+        let isPaused = progress.phase == .paused
+        return GlassEffectContainer(spacing: Theme.Space.s2) {
+            HStack(spacing: Theme.Space.s3) {
+                Menu {
+                    Picker("보기", selection: $viewing) {
+                        ForEach(Viewing.allCases, id: \.self) { Label($0.title, systemImage: $0.icon).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    toolIcon(viewing.icon)
+                }
+                .menuIndicator(.hidden)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .fixedSize()
+                .accessibilityLabel("보기: \(viewing.title)")
+                tool(hasSound ? "speaker.wave.2.fill" : "speaker.slash.fill", "기내 소리") { showingSound = true }
+                    .popover(isPresented: $showingSound) { SoundPanel(flight: flight, progress: progress).environment(\.colorScheme, systemScheme) }
+                Button { isPaused ? model.resume() : model.pause() } label: {
+                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: Theme.Icon.topbar))
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: Theme.Size.hold, height: Theme.Size.hold)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .keyboardShortcut(.space, modifiers: [])
+                .accessibilityLabel(isPaused ? "다시 비행" : "일시 정지")
+                #if os(iOS)
+                tool("rotate.right.fill", "가로·세로 바꾸기") { Orientation.toggle() }
+                #endif
+                tool("ellipsis", "비행 설정") { showingSettings = true }
+                    .popover(isPresented: $showingSettings) { settings.environment(\.colorScheme, systemScheme) }
+            }
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: isPaused)
     }
 
     private var hasSound: Bool {
@@ -114,14 +229,16 @@ struct InFlightView: View {
     }
 
     private func tool(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .frame(width: FlightMetrics.target, height: FlightMetrics.target)
-                .background(Theme.Colors.bgRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
+        Button(action: action) { toolIcon(icon) }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel(name)
+    }
+
+    private func toolIcon(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: Theme.Icon.row))
+            .frame(width: Theme.Size.toolIcon, height: Theme.Size.toolIcon)
     }
 
     private var settings: some View {
@@ -141,6 +258,18 @@ struct InFlightView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            if scenery == .cloud {
+                Text("하늘의 시간").font(Theme.font(.body, .semibold))
+                Picker("하늘의 시간", selection: $skyMode) {
+                    ForEach(SkyMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text(skyMode.note)
+                    .font(Theme.font(.caption))
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Button("비행 포기", role: .destructive) {
                 showingSettings = false
                 confirmingAbandon = true
@@ -152,100 +281,46 @@ struct InFlightView: View {
         .font(Theme.font(.body))
         .padding(Theme.Space.s4)
         .frame(minWidth: Theme.Size.widthDetail)
-        .presentationDetents([.medium])
-    }
-
-    private func board(_ progress: FlightProgress) -> some View {
-        let isPaused = progress.phase == .paused
-        return VStack(spacing: Theme.Space.s3) {
-            HStack {
-                Text(isPaused ? "일시 정지했습니다" : place(progress))
-                Spacer()
-                Text(model.summary(of: flight.links)).foregroundStyle(Theme.Colors.textSecondary)
-            }
-            .lineLimit(1)
-            HStack(alignment: .bottom, spacing: Theme.Space.s2) {
-                number("남은 시간", alignment: .leading) {
-                    Text(FlightText.clock(progress.remainingSeconds)).font(Theme.lcd(.lcdLarge))
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("남은 시간")
-                .accessibilityValue(FlightText.duration(progress.remainingSeconds))
-                Spacer(minLength: 0)
-                number("남은 거리", alignment: .trailing) {
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
-                        Text(Int((flight.distanceKm - progress.flownKm).rounded()).formatted()).font(Theme.lcd())
-                        Text("km")
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            ProgressView(value: progress.flownSeconds, total: progress.totalSeconds)
-                .tint(Theme.Colors.label(model.color(of: flight.links)))
-                .accessibilityLabel("진행률")
-            HStack(spacing: Theme.Space.s3) {
-                HoldButton(title: "길게 눌러 포기", onHold: { model.abandon() }, onAlternative: { confirmingAbandon = true })
-                Button { isPaused ? model.resume() : model.pause() } label: {
-                    Text(isPaused ? "다시 비행" : "일시 정지")
-                        .font(Theme.font(.body, .semibold))
-                        .frame(maxWidth: .infinity, minHeight: Theme.Size.touch)
-                        .foregroundStyle(Theme.Colors.onAccent)
-                        .background(Theme.Colors.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.space, modifiers: [])
-            }
-        }
-        .padding(Theme.Space.s4)
-        .background(Theme.Colors.bgRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.raised))
-        .shadow(color: Theme.Colors.shadow, radius: Theme.Shadow.raisedRadius, y: Theme.Shadow.raisedY)
-    }
-
-    private func number(_ name: String, alignment: HorizontalAlignment, @ViewBuilder _ value: () -> some View) -> some View {
-        VStack(alignment: alignment, spacing: 0) {
-            Text(name).font(Theme.font(.caption)).foregroundStyle(Theme.Colors.textTertiary)
-            value()
-        }
-    }
-
-    /// 가까운 도시 이름. 바다나 사막처럼 가까운 공항이 없으면 순항 중이다.
-    private func place(_ progress: FlightProgress) -> String {
-        let destination = model.city(flight.destination)
-        if progress.fraction >= 1 { return "\(destination) 상공을 돌고 있습니다" }
-        guard let origin = model.airports.airport(flight.origin), let end = model.airports.airport(flight.destination) else { return "순항 중" }
-        let here = FlightRules.position(from: origin, to: end, fraction: progress.fraction)
-        return model.airports.nearest(latitude: here.latitude, longitude: here.longitude, within: 200).map { "\($0.city) 부근" } ?? "순항 중"
+        .foregroundStyle(Theme.Colors.textPrimary)
+        .presentationDetents([.medium, .large])
     }
 }
 
-/// 누르고 있는 동안 채워지고 다 차면 실행한다. 길게 누르기 어려운 사람은 손쉬운 사용 동작으로 확인 창을 연다.
-private struct HoldButton: View {
-    let title: String
-    let onHold: () -> Void
-    let onAlternative: () -> Void
-    @State private var isPressing = false
+/// 출발부터 도착까지의 선과 그 위를 가는 비행기.
+private struct RouteLine: View {
+    let flight: Flight
+    let progress: FlightProgress
+    let now: Date
 
     var body: some View {
-        Text(title)
-            .foregroundStyle(isPressing ? Theme.Colors.textPrimary : Theme.Colors.statusMissed)
-            .frame(maxWidth: .infinity, minHeight: Theme.Size.touch)
-            .background(alignment: .leading) {
-                Rectangle()
-                    .fill(Theme.Colors.statusMissed.opacity(0.4))
-                    .scaleEffect(x: isPressing ? 1 : 0, anchor: .leading)
-                    .animation(isPressing ? .linear(duration: Theme.Motion.hold) : .easeOut(duration: Theme.Motion.fast), value: isPressing)
+        let part = progress.flownSeconds / max(1, progress.totalSeconds)
+        VStack(spacing: 0) {
+            GeometryReader { box in
+                let x = box.size.width * part
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.Sky.ink.opacity(0.4)).frame(height: Theme.Line.focusRing)
+                    Capsule().fill(Theme.Sky.ink).frame(width: x, height: Theme.Line.focusRing)
+                    Image(systemName: "airplane")
+                        .font(.system(size: Theme.Icon.sidebar))
+                        .frame(width: Theme.Icon.button)
+                        .offset(x: min(box.size.width - Theme.Icon.button, max(0, x - Theme.Icon.button / 2)))
+                }
+                .frame(maxHeight: .infinity)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.row))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.row).strokeBorder(Theme.Colors.borderStrong, lineWidth: Theme.Line.border))
-            .contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: Theme.Motion.hold, perform: onHold) { isPressing = $0 }
-            .accessibilityElement()
-            .accessibilityLabel("비행 포기")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onAlternative() }
+            .frame(height: Theme.Size.chip)
+            HStack {
+                Text("\(flight.origin) \(DayText.clock(flight.takeoffAt))")
+                Spacer()
+                // 멈춘 동안은 도착 시각이 계속 밀린다.
+                Text("\(DayText.clock(now.addingTimeInterval(progress.remainingSeconds))) \(flight.destination)")
+            }
+            .font(Theme.font(.caption, .semibold))
+            .monospacedDigit()
+        }
+        .shadow(color: Theme.Sky.shade.opacity(Theme.Sky.shadeTop), radius: Theme.Space.s2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("진행률")
+        .accessibilityValue("\(Int(part * 100))%")
     }
 }
 
@@ -256,32 +331,36 @@ struct FlightMap: View {
     let progress: FlightProgress
     let color: Int?
     let followsPlane: Bool
+    /// 비행 화면의 배경이면 위성 사진을 쓰고, 위아래 글자를 비켜 항로를 맞춘다.
+    var isBackdrop = false
     @State private var camera: MapCameraPosition = .automatic
     @State private var isFollowing = true
 
     var body: some View {
         if let origin = airports.airport(flight.origin), let destination = airports.airport(flight.destination) {
             let here = position(origin, destination, progress.fraction)
+            GeometryReader { box in
             Map(position: $camera, interactionModes: [.pan, .zoom]) {
                 MapPolyline(coordinates: [origin.coordinate, destination.coordinate], contourStyle: .geodesic)
-                    .stroke(Theme.Colors.textTertiary, style: StrokeStyle(lineWidth: Theme.Line.focusRing, dash: [Theme.Space.s1, Theme.Space.s2]))
+                    .stroke(isBackdrop ? Theme.Sky.ink.opacity(0.6) : Theme.Colors.textTertiary, style: StrokeStyle(lineWidth: Theme.Line.focusRing, dash: [Theme.Space.s1, Theme.Space.s2]))
                 if progress.fraction > 0 {
                     MapPolyline(coordinates: [origin.coordinate, here], contourStyle: .geodesic)
-                        .stroke(Theme.Colors.label(color), lineWidth: Theme.Space.s1)
+                        .stroke(isBackdrop && color == nil ? Theme.Sky.ink : Theme.Colors.label(color), lineWidth: Theme.Space.s1)
                 }
                 Annotation(origin.code, coordinate: origin.coordinate) { AirportDot(isOn: false) }
                 Annotation(destination.code, coordinate: destination.coordinate) { AirportDot(isOn: true) }
                 Annotation("", coordinate: here) {
                     Image(systemName: "airplane")
                         .font(.system(size: Theme.Size.plane))
-                        .foregroundStyle(Theme.Colors.textPrimary)
-                        .shadow(color: Theme.Colors.bgRaised, radius: Theme.Line.focusRing)
+                        .foregroundStyle(isBackdrop ? Theme.Sky.ink : Theme.Colors.textPrimary)
+                        .shadow(color: isBackdrop ? Theme.Sky.shade : Theme.Colors.bgRaised, radius: Theme.Line.focusRing)
                         // 기호는 오른쪽(동쪽)을 본다.
                         .rotationEffect(.degrees(heading(origin, destination) - 90))
                         .accessibilityLabel("비행기")
                 }
             }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+            .mapStyle(isBackdrop ? .imagery(elevation: .realistic) : .standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+            .safeAreaPadding(.vertical, isBackdrop ? box.size.height * 0.24 : 0)
             .onAppear { fit(origin, destination, here) }
             .onChange(of: followsPlane) {
                 isFollowing = true
@@ -289,6 +368,7 @@ struct FlightMap: View {
             }
             .onChange(of: progress.fraction) { if followsPlane, isFollowing { fit(origin, destination, here) } }
             .onChange(of: camera.positionedByUser) { _, byUser in if byUser { isFollowing = false } }
+            }
         } else {
             // 이 기기의 공항 목록에 없는 공항이다. 시간과 거리는 저장된 값으로 계속 센다.
             Theme.Colors.mapSea
@@ -302,7 +382,7 @@ struct FlightMap: View {
 
     private func fit(_ origin: Airport, _ destination: Airport, _ here: CLLocationCoordinate2D) {
         let center = followsPlane ? here : position(origin, destination, 0.5)
-        let span = followsPlane ? min(260, flight.distanceKm) : flight.distanceKm * 2
+        let span = followsPlane ? min(260, flight.distanceKm) : flight.distanceKm * (isBackdrop ? 1.2 : 2)
         camera = .region(.around(latitude: center.latitude, longitude: center.longitude, spanKm: max(80, span)))
     }
 
