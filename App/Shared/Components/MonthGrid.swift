@@ -75,6 +75,8 @@ struct MonthGrid: View {
     @Binding var month: LogicalDay
     let today: LogicalDay
     var selected: LogicalDay?
+    /// 달 이름과 앞뒤 버튼. 바깥에서 달을 고르는 곳은 끈다.
+    var showsHeader = true
     /// 날마다 점 색과 읽어 줄 말.
     let dot: (LogicalDay) -> (color: Color?, name: String?)
     var onSelect: ((LogicalDay) -> Void)?
@@ -84,23 +86,7 @@ struct MonthGrid: View {
 
     var body: some View {
         VStack(spacing: Theme.Space.s2) {
-            HStack {
-                Text("\(String(month.year))년 \(month.month)월")
-                    .font(Theme.font(.body, .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button { month = MonthMath.previousMonth(month) } label: {
-                    Image(systemName: "chevron.left").frame(minWidth: Theme.Size.chip, minHeight: Theme.Size.chip)
-                }
-                .accessibilityLabel("지난달")
-                Button { month = MonthMath.nextMonth(month) } label: {
-                    Image(systemName: "chevron.right").frame(minWidth: Theme.Size.chip, minHeight: Theme.Size.chip)
-                }
-                .disabled(MonthMath.first(of: month) >= MonthMath.first(of: today))
-                .accessibilityLabel("다음 달")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.Colors.textSecondary)
+            if showsHeader { header }
             LazyVGrid(columns: columns, spacing: Theme.Space.s1) {
                 ForEach(Self.weekdays, id: \.self) { name in
                     Text(name)
@@ -117,6 +103,26 @@ struct MonthGrid: View {
                 }
             }
         }
+    }
+
+    private var header: some View {
+        HStack {
+            Text("\(String(month.year))년 \(month.month)월")
+                .font(Theme.font(.body, .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { month = MonthMath.previousMonth(month) } label: {
+                Image(systemName: "chevron.left").frame(minWidth: Theme.Size.chip, minHeight: Theme.Size.chip)
+            }
+            .accessibilityLabel("지난달")
+            Button { month = MonthMath.nextMonth(month) } label: {
+                Image(systemName: "chevron.right").frame(minWidth: Theme.Size.chip, minHeight: Theme.Size.chip)
+            }
+            .disabled(MonthMath.first(of: month) >= MonthMath.first(of: today))
+            .accessibilityLabel("다음 달")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.Colors.textSecondary)
     }
 
     @ViewBuilder private func cell(_ day: LogicalDay) -> some View {

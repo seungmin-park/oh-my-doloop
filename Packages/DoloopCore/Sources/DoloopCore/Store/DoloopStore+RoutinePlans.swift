@@ -265,20 +265,24 @@ extension DoloopStore {
             guard let row = try Row.fetchOne(db, sql: "SELECT * FROM routine WHERE id = ? AND \(Self.routineComplete)", arguments: [id]) else {
                 throw DoloopError.notFound
             }
-            let routine = try Self.decodeRoutine(row)
-            let end = min(today, routine.finishDay ?? today)
-            let versions = try Self.resolvedVersions(db, routineID: id)
-            var records: [LogicalDay: RoutineRecord] = [:]
-            for record in try Row.fetchAll(db, sql: """
-                SELECT * FROM routine_record WHERE routine_id = ? AND outcome IS NOT NULL
-                """, arguments: [id]).map(Self.decodeRecord) {
-                records[record.day] = record
-            }
-            let modes = routine.startDay <= end ? try Self.modeIDs(db, from: routine.startDay, through: end) : [:]
-            // 마감한 오늘은 지나간 날로 본다.
-            let unfinished = try Self.closing(db, on: today).isClosed ? today.adding(days: 1) : today
-            return Self.history(routine: routine, through: end, today: unfinished, versions: versions, records: records, modes: modes)
+            return try Self.history(db, of: Self.decodeRoutine(row), today: today).history
         }
+    }
+
+    /// 지난 기록과, 그것을 계산한 버전과 날짜별 기록.
+    static func history(_ db: Database, of routine: Routine, today: LogicalDay) throws -> (history: RoutineHistory, versions: [RoutineVersion], records: [LogicalDay: RoutineRecord]) {
+        let end = min(today, routine.finishDay ?? today)
+        let versions = try resolvedVersions(db, routineID: routine.id)
+        var records: [LogicalDay: RoutineRecord] = [:]
+        for record in try Row.fetchAll(db, sql: """
+            SELECT * FROM routine_record WHERE routine_id = ? AND outcome IS NOT NULL
+            """, arguments: [routine.id]).map(decodeRecord) {
+            records[record.day] = record
+        }
+        let modes = routine.startDay <= end ? try modeIDs(db, from: routine.startDay, through: end) : [:]
+        // 마감한 오늘은 지나간 날로 본다.
+        let unfinished = try closing(db, on: today).isClosed ? today.adding(days: 1) : today
+        return (history(routine: routine, through: end, today: unfinished, versions: versions, records: records, modes: modes), versions, records)
     }
 
     static func history(
@@ -297,6 +301,8 @@ extension DoloopStore {
         var best = 0
         var brokenCount: Int?
         var brokenDay: LogicalDay?
+        var milestones: [StreakMilestone] = []
+        var missedDays: [LogicalDay] = []
 
         func doneDays(inWeekOf day: LogicalDay, excluding: LogicalDay?) -> Int {
             (0..<7).filter { offset in
@@ -307,6 +313,7 @@ extension DoloopStore {
 
         /// 그날 이미 기록한 표시(주 n회의 일요일 쉼 등)는 덮지 않는다.
         func miss(_ day: LogicalDay) {
+            missedDays.append(day)
             let keepMark = marks[day] != nil
             if shields > 0 {
                 shields -= 1
@@ -332,6 +339,7 @@ extension DoloopStore {
                     count += 1
                     if start == nil { start = day }
                     best = max(best, count)
+                    if StreakMilestone.targets.contains(count) { milestones.append(StreakMilestone(days: count, day: day)) }
                     if count % Streak.shieldEvery == 0 { shields = min(Streak.maxShields, shields + 1) }
                 case .rest:
                     marks[day] = .rest
@@ -368,7 +376,9 @@ extension DoloopStore {
         return RoutineHistory(
             routineID: routine.id,
             marks: marks,
-            streak: Streak(count: count, startDay: start, shields: shields, best: best, brokenCount: brokenCount, brokenDay: brokenDay)
+            streak: Streak(count: count, startDay: start, shields: shields, best: best, brokenCount: brokenCount, brokenDay: brokenDay),
+            milestones: milestones,
+            missedDays: missedDays
         )
     }
 }

@@ -56,6 +56,8 @@ enum Place: Hashable {
     case run
     /// 하루 마감.
     case closing
+    /// 습관과 비행 통계.
+    case stats
 }
 
 /// 하루 줄기의 시간대 묶음. 시간을 정하지 않은 항목은 `anytime`.
@@ -158,6 +160,8 @@ final class TodayModel {
     @ObservationIgnored private(set) lazy var flights = FlightModel(today: self)
     /// 루틴 순서대로 실행의 상태.
     @ObservationIgnored private(set) lazy var runs = RunModel(today: self, defaults: runDefaults)
+    /// 통계 화면의 상태.
+    @ObservationIgnored private(set) lazy var stats = StatsModel(today: self, defaults: runDefaults)
     @ObservationIgnored private let runDefaults: UserDefaults
     /// 오늘의 마감.
     var closing: DayClosing
@@ -253,6 +257,7 @@ final class TodayModel {
             try flights.reload()
             try loadClosing()
             runs.reload()
+            try stats.reload()
             revision += 1
             onReload?()
         } catch {

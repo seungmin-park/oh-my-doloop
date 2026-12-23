@@ -59,7 +59,7 @@ struct TaskListView: View {
     private var canAdd: Bool {
         switch model.place {
         case .inbox, .list, .tag: true
-        case .today, .completed, .trash, .calendar, .flight, .run, .closing: false
+        case .today, .completed, .trash, .calendar, .flight, .run, .closing, .stats: false
         }
     }
 

@@ -50,8 +50,8 @@ struct MacRootView: View {
         }
     }
 
-    /// 비행·실행·마감 화면은 상세 칸 없이 넓게 쓴다.
-    private var hasDetail: Bool { ![.flight, .run, .closing].contains(model.place) }
+    /// 비행·실행·마감·통계 화면은 상세 칸 없이 넓게 쓴다.
+    private var hasDetail: Bool { ![.flight, .run, .closing, .stats].contains(model.place) }
 
     private var isShowingDetail: Binding<Bool> {
         Binding(get: { hasDetail && showingDetail && model.selection != nil }, set: { if hasDetail { showingDetail = $0 } })
@@ -62,6 +62,7 @@ struct MacRootView: View {
         case .flight: FlightView(model: model.flights)
         case .run: RunView(model: model.runs)
         case .closing: ClosingView(model: model, onDone: { model.show(place: .today) })
+        case .stats: StatsView(model: model.stats)
         default:
             items
                 .toolbar {

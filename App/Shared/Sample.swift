@@ -14,6 +14,11 @@ enum Sample {
         let run = try store.createRoutine(RoutineDraft(title: "저녁 달리기", cue: "퇴근 후", schedule: .band(.evening), repeatRule: daily), startDay: start)
         let english = try store.createRoutine(RoutineDraft(title: "영어 듣기", cue: "설거지하며", schedule: .band(.evening), repeatRule: daily), startDay: start)
         _ = try store.createRoutine(RoutineDraft(title: "일기 세 줄", cue: "자기 전", schedule: .time(WallTime(hour: 23, minute: 0)!), repeatRule: daily, miniTitle: "한 줄 쓰기", maxTitle: "한 쪽 쓰기"), startDay: start)
+        for (index, routine) in [vitamin, reading, run, english].enumerated() {
+            for offset in 0..<14 where (offset + index) % (3 + index * 2) != 2 || index == 0 {
+                try store.setRoutineStatus(id: routine.id, on: start.adding(days: offset), to: (offset * 3 + index) % 11 == 10 ? .rest : .done)
+            }
+        }
         try store.setRoutineStatus(id: vitamin.id, to: .done)
         try store.setRoutineStatus(id: reading.id, to: .done)
         try store.setRoutineStatus(id: run.id, to: .rest)

@@ -266,8 +266,12 @@ final class FlightModel {
 
     /// 지구본의 항로. 같은 두 공항 사이는 왕복이나 여러 번 난 비행도 한 줄이고, 가장 최근 비행의 색을 쓴다.
     var globeRoutes: [Flight] {
+        Self.routes(of: flownRoutes)
+    }
+
+    static func routes(of flights: [Flight]) -> [Flight] {
         var seen: Set<Set<String>> = []
-        return flownRoutes.sorted { $0.takeoffAt > $1.takeoffAt }.filter { seen.insert([$0.origin, $0.destination]).inserted }
+        return flights.sorted { $0.takeoffAt > $1.takeoffAt }.filter { seen.insert([$0.origin, $0.destination]).inserted }
     }
 
     func setHomeCard(_ card: MileageCard?) {
@@ -276,9 +280,11 @@ final class FlightModel {
 
     /// 항로 색의 범례: 목록·묶음 이름과 색. 첫 연결 항목의 색을 쓰므로 그 항목이 속한 곳이다.
     /// 이름이 같아도 색이 다르면 따로 보인다.
-    var routeLegend: [RouteLegendEntry] {
+    var routeLegend: [RouteLegendEntry] { legend(of: globeRoutes) }
+
+    func legend(of routes: [Flight]) -> [RouteLegendEntry] {
         var seen: Set<RouteLegendEntry> = []
-        return globeRoutes.compactMap { flight in
+        return routes.compactMap { flight in
             let entry = flight.links.first.map { RouteLegendEntry(name: place(of: $0) ?? "그 밖", color: choice($0).color) } ?? RouteLegendEntry(name: "그 밖", color: nil)
             return seen.insert(entry).inserted ? entry : nil
         }

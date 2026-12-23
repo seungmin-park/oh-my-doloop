@@ -70,6 +70,7 @@ struct TodayBar<ModeItems: View, MonthPicker: View>: ViewModifier {
                 }
                 #if os(iOS)
                 Button("지난 날 보기", systemImage: "calendar", action: onMonth)
+                Button("통계", systemImage: "chart.bar") { onGo(.stats) }
                 Button(SyncStatusLabel.text(syncStatus), systemImage: SyncStatusLabel.icon(syncStatus), action: onSync)
                 #endif
                 Menu("\(model.currentMode?.name ?? "기본") 모드", systemImage: "square.stack") { modeItems() }

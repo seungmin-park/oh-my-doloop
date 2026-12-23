@@ -66,10 +66,10 @@ struct PhoneRootView: View {
             TodayView(model: model, onOpen: open, onEdit: open, isCompact: true, onGo: { navigation.todayPath = [$0] }, onSync: { showingSync = true }, syncStatus: sync.status)
                 .navigationDestination(for: Place.self) { place in
                     Group {
-                        if place == .run {
-                            RunView(model: model.runs)
-                        } else {
-                            ClosingView(model: model, onDone: { navigation.todayPath = [] })
+                        switch place {
+                        case .run: RunView(model: model.runs)
+                        case .stats: StatsView(model: model.stats)
+                        default: ClosingView(model: model, onDone: { navigation.todayPath = [] })
                         }
                     }
                     .navigationBarTitleDisplayMode(.inline)

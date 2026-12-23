@@ -259,6 +259,10 @@
   --size-plane: 28px;
   --size-cloud: 160px;
 
+  /* 통계 */
+  --height-chart: 160px;
+  --height-cabin-window: 32px;
+
   /* 목업 기기 크기 */
   --mock-mac-width: 1120px;
   --mock-mac-height: 760px;

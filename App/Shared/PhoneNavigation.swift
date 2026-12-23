@@ -7,7 +7,7 @@ struct PhoneNavigation: Equatable {
     }
 
     var tab = Tab.today
-    /// 오늘 탭에서 들어간 루틴 실행이나 하루 마감.
+    /// 오늘 탭에서 들어간 루틴 실행, 하루 마감, 통계.
     var todayPath: [Place] = []
     var listPath: [Place] = []
 

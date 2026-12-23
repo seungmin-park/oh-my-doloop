@@ -52,6 +52,10 @@ public struct RoutineHistory: Hashable, Sendable {
     public let routineID: String
     public let marks: [LogicalDay: RoutineDayMark]
     public let streak: Streak
+    /// 7·30·100일 연속에 닿은 날들. 날짜 순서다.
+    public let milestones: [StreakMilestone]
+    /// 빠진 날들. 방패로 막은 날과, 주 n회를 못 채운 주의 일요일을 넣는다. 그 일요일에 다른 기록이 있으면 `marks`에는 보이지 않는다.
+    public let missedDays: [LogicalDay]
 }
 
 /// 하루 마감: 회고 한 줄과 마친 시각. 다시 열면 마친 시각이 사라진다.
