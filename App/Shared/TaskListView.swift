@@ -11,47 +11,48 @@ struct TaskListView: View {
     @State private var adding = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !isCompact { header }
-                    content
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .frame(maxWidth: Theme.Size.widthReading, alignment: .leading)
                 .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
                 .padding(.vertical, Theme.Space.s4)
-            }
-            if canAdd, !isCompact {
-                QuickAddField(prompt: addPrompt) { model.addTask($0) }
-                    .padding(.horizontal, Theme.Space.s5)
-            }
+                .frame(maxWidth: .infinity)
         }
-        .background(Theme.Colors.bgPane)
-        #if os(iOS)
-        .navigationTitle(model.placeTitle)
-        .toolbar {
-            if model.place == .trash {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("휴지통 비우기", systemImage: "trash.slash") { confirmEmpty = true }
-                        .disabled(model.trashItems.isEmpty)
-                }
-            }
-            if canAdd {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("추가", systemImage: "plus") { adding = true }
-                        .tint(Theme.Colors.textPrimary)
-                    Menu("더 보기", systemImage: "ellipsis") {
-                        Toggle("무게로 묶기", systemImage: "square.grid.2x2", isOn: $model.groupByWeight)
-                    }
-                    .tint(Theme.Colors.textPrimary)
-                }
-            }
+        #if os(macOS)
+        .safeAreaInset(edge: .bottom) {
+            if canAdd { QuickAddField(prompt: addPrompt) { model.addTask($0) } }
         }
+        #else
         .sheet(isPresented: $adding) { QuickAddSheet(prompt: addPrompt, hint: "입력을 마치면 바로 이어서 적을 수 있습니다.") { model.addTask($0) } }
         #endif
+        .background(Theme.Colors.bgPane)
+        .navigationTitle(model.placeTitle)
+        .toolbar { tools }
         .confirmationDialog("휴지통을 비울까요?", isPresented: $confirmEmpty, titleVisibility: .visible) {
             Button("\(model.trashItems.count)개 영구 삭제", role: .destructive) { model.emptyTrash() }
         } message: {
             Text("비운 것은 휴지통에서 사라집니다. 바로 뒤에는 실행 취소로 되돌릴 수 있습니다.")
+        }
+    }
+
+    @ToolbarContentBuilder private var tools: some ToolbarContent {
+        if model.place == .trash {
+            ToolbarItem(placement: .primaryAction) {
+                Button("휴지통 비우기", systemImage: "trash.slash") { confirmEmpty = true }
+                    .disabled(model.trashItems.isEmpty)
+            }
+        }
+        if canAdd {
+            ToolbarItemGroup(placement: .primaryAction) {
+                #if os(iOS)
+                Button("추가", systemImage: "plus") { adding = true }
+                    .tint(Theme.Colors.textPrimary)
+                #endif
+                Menu("더 보기", systemImage: "ellipsis") {
+                    Toggle("무게로 묶기", systemImage: "square.grid.2x2", isOn: $model.groupByWeight)
+                }
+                .tint(Theme.Colors.textPrimary)
+            }
         }
     }
 
@@ -67,29 +68,6 @@ struct TaskListView: View {
         case .tag(let id): "#\(model.tags.first { $0.id == id }?.name ?? "")에 할 일 추가"
         default: "\(model.placeTitle)에 할 일 추가"
         }
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-            Text(model.placeTitle)
-                .font(Theme.font(.largeTitle, .semibold))
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            switch model.place {
-            case .inbox, .list, .tag:
-                Chip(title: "무게로 묶기", isOn: model.groupByWeight) { model.groupByWeight.toggle() }
-            case .trash:
-                if !model.trashItems.isEmpty {
-                    Button("휴지통 비우기") { confirmEmpty = true }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Theme.Colors.statusMissed)
-                }
-            case .today, .completed, .calendar, .flight, .run, .closing:
-                EmptyView()
-            }
-        }
-        .padding(.bottom, Theme.Space.s3)
     }
 
     @ViewBuilder private var content: some View {
@@ -200,15 +178,23 @@ struct TaskListView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
-                RowBody(item: item, today: model.today, isSelected: !isCompact && model.selection == item.id)
+                HStack(spacing: Theme.Space.s1) {
+                    RowBody(item: item, today: model.today)
+                    if task.repeatRule != nil {
+                        Image(systemName: "repeat")
+                            .font(Theme.font(.caption))
+                            .foregroundStyle(Theme.Colors.textTertiary)
+                            .padding(.trailing, Theme.Space.s2)
+                            .accessibilityLabel("반복")
+                    }
+                }
                 let tags = model.tagNames(of: task.id)
                 // 여러 목록의 일이 섞이는 곳(태그, 완료)에서는 어느 목록의 일인지 함께 적는다.
                 let showList = if case .tag = model.place { true } else { model.place == .completed }
-                if !tags.isEmpty || showList || task.repeatRule != nil {
+                if !tags.isEmpty || showList {
                     HStack(spacing: Theme.Space.s2) {
                         if showList { Text(model.listName(task.listID)) }
                         ForEach(tags, id: \.self) { Text("#\($0)") }
-                        if task.repeatRule != nil { Image(systemName: "repeat").accessibilityLabel("반복") }
                     }
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.Colors.textTertiary)
@@ -216,11 +202,9 @@ struct TaskListView: View {
                     .padding(.bottom, Theme.Space.s1)
                 }
             }
+            .background(!isCompact && model.selection == item.id ? Theme.Colors.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
             .contentShape(Rectangle())
-            .onTapGesture { onOpen(task.id) }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onOpen(task.id) }
+            .opens { onOpen(task.id) }
             .draggable(TaskDrag.text(task.id))
             .contextMenu {
                 Button(isDone ? "되돌리기" : "완료") { model.toggleTask(task.id) }
@@ -290,7 +274,7 @@ struct OverdueSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text("지난 일")
-                        .font(Theme.font(isCompact ? .caption : .body, .semibold))
+                        .font(Theme.font(.caption, .semibold))
                         .foregroundStyle(Theme.Colors.textSecondary)
                         .accessibilityAddTraits(.isHeader)
                     Text("\(items.count)")
@@ -299,15 +283,15 @@ struct OverdueSection: View {
                     Spacer()
                     Button("모두 오늘로") { model.moveOverdueToToday() }
                         .buttonStyle(.plain)
-                        .font(Theme.font(isCompact ? .caption : .body, .semibold))
+                        .font(Theme.font(.caption, .semibold))
                         .foregroundStyle(Theme.Colors.accent)
                 }
                 .padding(.bottom, Theme.Space.s1)
                 ForEach(items) { item in
-                    HStack(spacing: isCompact ? Theme.Space.s2 : Theme.Space.s3) {
+                    HStack(spacing: Theme.Space.s2) {
                         ItemControl(item: item) { model.toggle(item.id) }
                         RowBody(item: item, today: model.today, isSelected: !isCompact && model.selection == item.id)
-                            .onTapGesture { onOpen(item.id) }
+                            .opens { onOpen(item.id) }
                             .itemMenu(item, model: model, onEdit: onEdit)
                     }
                 }

@@ -15,11 +15,7 @@ struct DetailPane: View {
             RoutineDetailView(model: model, routineID: routineID, onEdit: { onEdit(.routine(routineID)) })
                 .id(routineID)
         case nil:
-            Text("항목을 고르면 여기에 자세히 보입니다.")
-                .foregroundStyle(Theme.Colors.textTertiary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(Theme.Space.s4)
-                .background(Theme.Colors.bgPane)
+            Color.clear
         }
     }
 }

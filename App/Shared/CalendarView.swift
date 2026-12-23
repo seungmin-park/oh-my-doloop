@@ -30,11 +30,10 @@ struct CalendarView: View {
         .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
         .padding(.top, isCompact ? Theme.Space.s2 : Theme.Space.s4)
         .background(Theme.Colors.bgPane)
-        #if os(iOS)
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 Group {
                     Button("이전", systemImage: "chevron.left") { move(-1) }
                     Button("오늘") { model.showCalendar(focus: model.today) }
@@ -42,12 +41,11 @@ struct CalendarView: View {
                 }
                 .tint(Theme.Colors.textPrimary)
             }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
                 Button("고정 일정", systemImage: "plus", action: addFixed).tint(Theme.Colors.textPrimary)
             }
         }
-        #endif
         .sheet(item: $editing) { item in
             TimeBlockFormView(
                 editing: item,
@@ -78,16 +76,6 @@ struct CalendarView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            if !isCompact {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-                    Text(title)
-                        .font(Theme.font(.largeTitle, .semibold))
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    navigation
-                }
-            }
             HStack(spacing: Theme.Space.s3) {
                 Picker("보기", selection: Binding(get: { model.calendarIsMonth }, set: { model.showCalendar(month: $0) })) {
                     Text(isCompact ? "하루" : "주").tag(false)
@@ -97,9 +85,6 @@ struct CalendarView: View {
                 .labelsHidden()
                 .fixedSize()
                 if !isCompact {
-                    Button("고정 일정", systemImage: "plus", action: addFixed)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Theme.Colors.accent)
                     Spacer(minLength: 0)
                     legend("루틴", Theme.Colors.accentSoft)
                     legend("할 일", Theme.Colors.bgRaised)
@@ -117,13 +102,11 @@ struct CalendarView: View {
         editing = TimeBlockEditing(block: nil, day: model.calendarFocus, start: WallTime(hour: 9, minute: 0)!, minutes: 60)
     }
 
-    #if os(iOS)
     /// iPhone 하루 보기의 제목 아래 글.
     private var subtitle: String {
-        guard !model.calendarIsMonth, let day = model.calendarDay(model.calendarFocus) else { return "" }
+        guard isCompact, !model.calendarIsMonth, let day = model.calendarDay(model.calendarFocus) else { return "" }
         return "담은 일 \(DurationText.text(day.loadMinutes)), 빈 시간 \(DurationText.text(day.freeMinutes))"
     }
-    #endif
 
     private var title: String {
         let range = model.calendarRange
@@ -132,22 +115,6 @@ struct CalendarView: View {
         let end = range.upperBound
         let endText = end.month == range.lowerBound.month ? "\(end.day)일" : DayText.short(end)
         return "\(DayText.short(range.lowerBound)) – \(endText)"
-    }
-
-    private var navigation: some View {
-        HStack(spacing: Theme.Space.s2) {
-            Button { move(-1) } label: {
-                Image(systemName: "chevron.left").frame(minWidth: Theme.Size.chip, minHeight: Theme.Size.chip)
-            }
-            .accessibilityLabel(isCompact ? "이전" : "지난주")
-            Button("오늘") { model.showCalendar(focus: model.today) }
-            Button { move(1) } label: {
-                Image(systemName: "chevron.right").frame(minWidth: Theme.Size.chip, minHeight: Theme.Size.chip)
-            }
-            .accessibilityLabel(isCompact ? "다음" : "다음 주")
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Theme.Colors.textSecondary)
     }
 
     private func move(_ direction: Int) {

@@ -237,6 +237,8 @@ enum Theme {
         static let widthCalendarPool: CGFloat = 176
 
         static let widthForm: CGFloat = 520
+        /// 목록을 읽기 좋은 가장 넓은 폭.
+        static let widthReading: CGFloat = 680
         static let widthFormLabel: CGFloat = Theme.pick(mac: 80, phone: 96)
 
         // 비행
@@ -250,7 +252,7 @@ enum Theme {
         /// 하늘 위 유리 버튼 안의 그림 자리.
         static let toolIcon: CGFloat = Theme.pick(mac: 24, phone: 32)
         /// 오늘과 착륙 화면 위쪽의 하늘.
-        static let heightSky: CGFloat = 350
+        static let heightSky: CGFloat = Theme.pick(mac: 240, phone: 350)
         static let heightSkyShort: CGFloat = 230
         static let ticketNotch: CGFloat = 11
         static let foil: CGFloat = 14
