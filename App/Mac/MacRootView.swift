@@ -1,7 +1,7 @@
 import DoloopCore
 import SwiftUI
 
-/// Mac 3단 창: 사이드바, 오늘이나 목록, 상세.
+/// Mac 창: 사이드바와 본문. 항목을 고르면 오른쪽에 상세 칸이 열린다.
 struct MacRootView: View {
     @Bindable var model: TodayModel
     let sync: SyncController
@@ -11,7 +11,6 @@ struct MacRootView: View {
 
     var body: some View {
         columns
-        .navigationTitle("")
         .overlay(alignment: .bottom) { toast }
         .sheet(item: $editing) { id in
             if let value = model.formValue(for: id) {
@@ -33,42 +32,50 @@ struct MacRootView: View {
         .tint(Theme.Colors.accent)
     }
 
-    /// 비행·실행·마감 화면은 상세 칸 없이 넓게 쓴다. 다른 곳은 3단이다.
-    @ViewBuilder private var columns: some View {
-        if [.flight, .run, .closing].contains(model.place) {
-            NavigationSplitView {
-                sidebar
-                    .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
-            } detail: {
-                switch model.place {
-                case .run: RunView(model: model.runs)
-                case .closing: ClosingView(model: model, onDone: { model.show(place: .today) })
-                default: FlightView(model: model.flights)
+    private var columns: some View {
+        NavigationSplitView {
+            sidebar
+                .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
+        } detail: {
+            content
+                .inspector(isPresented: isShowingDetail) {
+                    DetailPane(model: model, onEdit: { editing = $0 })
+                        .inspectorColumnWidth(min: Theme.Size.widthDetail, ideal: Theme.Size.widthDetail, max: Theme.Size.widthPass)
                 }
-            }
-        } else {
-            NavigationSplitView {
-                sidebar
-                    .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
-            } content: {
-                content
-                    .focusable()
-                    .focusEffectDisabled()
-                    .onKeyPress(characters: .init(charactersIn: "1230")) { press in
-                        statusKey(press.characters)
+        }
+    }
+
+    /// 비행·실행·마감 화면은 상세 칸 없이 넓게 쓴다.
+    private var hasDetail: Bool { ![.flight, .run, .closing].contains(model.place) }
+
+    private var isShowingDetail: Binding<Bool> {
+        Binding(get: { hasDetail && model.selection != nil }, set: { if !$0, hasDetail { model.selection = nil } })
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.place {
+        case .flight: FlightView(model: model.flights)
+        case .run: RunView(model: model.runs)
+        case .closing: ClosingView(model: model, onDone: { model.show(place: .today) })
+        default:
+            items
+                .focusable()
+                .focusEffectDisabled()
+                .onKeyPress(characters: .init(charactersIn: "1230")) { press in
+                    statusKey(press.characters)
+                }
+                .onKeyPress(.escape) {
+                    guard model.selection != nil else { return .ignored }
+                    model.selection = nil
+                    return .handled
+                }
+                .onDeleteCommand {
+                    switch model.selection {
+                    case .task(let id)? where model.place != .today: model.deleteTask(id)
+                    case let id?: model.delete(id)
+                    case nil: break
                     }
-                    .onDeleteCommand {
-                        switch model.selection {
-                        case .task(let id)? where model.place != .today: model.deleteTask(id)
-                        case let id?: model.delete(id)
-                        case nil: break
-                        }
-                    }
-                    .navigationSplitViewColumnWidth(min: Theme.Size.widthForm, ideal: Theme.Size.widthForm + Theme.Size.widthDetail)
-            } detail: {
-                DetailPane(model: model, onEdit: { editing = $0 })
-                    .navigationSplitViewColumnWidth(Theme.Size.widthDetail)
-            }
+                }
         }
     }
 
@@ -87,7 +94,7 @@ struct MacRootView: View {
             }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private var items: some View {
         if model.place == .today {
             TodayView(model: model, onOpen: { model.selection = $0 }, onEdit: { editing = $0 }, onGo: { model.show(place: $0) })
         } else if model.place == .calendar {

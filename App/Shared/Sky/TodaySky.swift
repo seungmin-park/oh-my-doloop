@@ -1,7 +1,7 @@
 import DoloopCore
 import SwiftUI
 
-/// iPhone 오늘 화면의 머리. 사용자가 있는 곳의 지금 하늘 위에 날짜와 남은 일을 쓴다.
+/// 오늘 화면의 머리. 사용자가 있는 곳의 지금 하늘 위에 날짜와 남은 일을 쓴다.
 struct TodaySky: View {
     let model: TodayModel
 
@@ -30,9 +30,11 @@ struct TodaySky: View {
         }
         .foregroundStyle(isBright ? Theme.Sky.paperInk : Theme.Sky.ink)
         .shadow(color: isBright ? .clear : Theme.Sky.shade.opacity(Theme.Sky.shadeTop), radius: Theme.Space.s2)
+        // 아래 목록과 왼쪽 줄을 맞춘다.
+        .frame(maxWidth: Theme.Size.widthReading, alignment: .leading)
         .padding(.horizontal, Theme.Space.s5)
         .padding(.bottom, Theme.Radius.sheet + Theme.Space.s4)
-        .frame(maxWidth: .infinity, minHeight: Theme.Size.heightSky, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, minHeight: Theme.Size.heightSky, alignment: .bottom)
         .background {
             ZStack {
                 SkyView(elevation: elevation, azimuth: isMorning ? -FlightSky.sunSide : FlightSky.sunSide, lift: 0.12, isMoving: isVisible)

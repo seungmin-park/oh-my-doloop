@@ -29,13 +29,16 @@ struct FlightView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.Colors.bgPane)
+        #if os(macOS)
+        .navigationTitle("")
+        #endif
         .font(Theme.font(.body))
         .foregroundStyle(Theme.Colors.textPrimary)
     }
 }
 
-/// 제목, 한 단계 뒤로 가기, 넓은 화면에서는 주 버튼까지 담는 머리.
-/// Mac 창은 아래쪽이 화면 밖으로 나가기 쉬워 주 버튼을 위에 둔다. iPhone은 시스템 막대에 제목과 버튼을 넘긴다.
+/// 제목과 한 단계 뒤로 가기를 시스템 막대에 넘기는 머리.
+/// Mac 창은 아래쪽이 화면 밖으로 나가기 쉬워 주 버튼도 막대에 둔다.
 struct FlightHeader<Trailing: View>: View {
     let title: String
     let subtitle: String
@@ -43,50 +46,26 @@ struct FlightHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        #if os(iOS)
         Color.clear
             .frame(height: 0)
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar {
                 if let onBack {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("뒤로", systemImage: "chevron.left", action: onBack).tint(Theme.Colors.textPrimary)
+                    ToolbarItem(placement: .navigation) {
+                        Button("뒤로", systemImage: "chevron.left", action: onBack)
+                            .keyboardShortcut(.cancelAction)
+                            .tint(Theme.Colors.textPrimary)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) { trailing().tint(Theme.Colors.textPrimary) }
+                #if os(macOS)
+                // 주 버튼이 이미 유리라서 막대의 유리를 겹치지 않는다.
+                ToolbarItemGroup(placement: .primaryAction) { trailing() }
+                    .sharedBackgroundVisibility(.hidden)
+                #else
+                ToolbarItem(placement: .primaryAction) { trailing().tint(Theme.Colors.textPrimary) }
+                #endif
             }
-        #else
-        bar
-        #endif
-    }
-
-    private var bar: some View {
-        HStack(spacing: Theme.Space.s2) {
-            if let onBack {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: Theme.Icon.row, weight: .semibold))
-                        .frame(width: FlightMetrics.target, height: FlightMetrics.target)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-                .foregroundStyle(Theme.Colors.textSecondary)
-                .accessibilityLabel("뒤로")
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(subtitle).foregroundStyle(Theme.Colors.textSecondary)
-                Text(title)
-                    .font(Theme.font(.screenTitle, .semibold))
-                    .accessibilityAddTraits(.isHeader)
-            }
-            .lineLimit(1)
-            Spacer(minLength: Theme.Space.s2)
-            trailing()
-        }
-        .padding(.horizontal, Theme.Space.s4)
-        .padding(.vertical, Theme.Space.s3)
     }
 }
 

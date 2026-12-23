@@ -45,7 +45,7 @@ struct WeekStrip: View {
     }
 }
 
-/// 입력창. Enter로 더하고, `~`로 시작하면 습관이 된다.
+/// Mac 본문 아래에 떠 있는 입력창. Enter로 더하고, `~`로 시작하면 습관이 된다.
 struct QuickAddField: View {
     var prompt = "할 일 추가, 습관은 ~로 시작"
     let onSubmit: (String) -> Bool
@@ -70,12 +70,12 @@ struct QuickAddField: View {
                 }
                 .accessibilityLabel(prompt)
         }
-        .padding(.horizontal, Theme.Space.s2)
-        .frame(height: Theme.Size.rowList)
-        .overlay(alignment: .top) {
-            Rectangle().fill(focused ? Theme.Colors.accent : Theme.Colors.border).frame(height: Theme.Line.border)
-        }
-        .background(Theme.Colors.bgPane)
+        .padding(.horizontal, Theme.Space.s4)
+        .frame(height: Theme.Size.rowCommand)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .frame(maxWidth: Theme.Size.widthReading)
+        .padding(.horizontal, Theme.Space.s4)
+        .padding(.bottom, Theme.Space.s4)
     }
 }
 

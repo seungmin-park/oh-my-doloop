@@ -17,10 +17,14 @@ struct ClosingView: View {
                 if model.closing.isClosed { closed } else { open }
             }
             .padding(Theme.Space.s5)
-            .frame(maxWidth: Theme.Size.widthForm + Theme.Size.widthDetail, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: Theme.Size.widthReading, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .background(Theme.Colors.bgPane)
+        .navigationTitle("")
+        #if os(macOS)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        #endif
         .font(Theme.font(.body))
         .foregroundStyle(Theme.Colors.textPrimary)
         .onAppear { load() }

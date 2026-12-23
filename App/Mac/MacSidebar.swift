@@ -38,7 +38,7 @@ struct MacSidebar: View {
     }
 
     var body: some View {
-        List {
+        List(selection: Binding(get: { Optional(model.place) }, set: { if let place = $0 { model.show(place: place) } })) {
             row(.today, icon: "sun.max", title: "오늘", count: model.place == .today ? model.openCount : nil)
             row(.calendar, icon: "calendar", title: "캘린더", count: nil)
             row(.flight, icon: "airplane", title: "비행", count: nil, note: model.flights.active == nil ? nil : "비행 중")
@@ -71,7 +71,6 @@ struct MacSidebar: View {
                             Button("폴더 지우기", role: .destructive) { model.deleteFolder(folder.id) }
                         }
                 }
-                .listRowInsets(EdgeInsets())
             }
             ForEach(model.lists.filter { $0.folderID == nil }) { list in listRow(list) }
 
@@ -87,7 +86,7 @@ struct MacSidebar: View {
                 }
             }
 
-            Spacer().frame(height: Theme.Space.s3).listRowSeparator(.hidden)
+            Spacer().frame(height: Theme.Space.s3).selectionDisabled()
             row(.completed, icon: "checkmark.circle", title: "완료", count: nil)
             row(.trash, icon: "trash", title: "휴지통", count: nil)
                 .dropDestination(for: String.self) { items, _ in
@@ -97,8 +96,6 @@ struct MacSidebar: View {
                 }
         }
         .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
-        .background(Theme.Colors.bgWindow)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
             if case .success(let url) = result { model.importTaskBackup(from: url) }
         }
@@ -112,18 +109,10 @@ struct MacSidebar: View {
     // MARK: 행
 
     private func row(_ place: Place, icon: String, title: String, count: Int?, note: String? = nil, tint: Color? = nil) -> some View {
-        let isActive = model.place == place
-        return Button { model.show(place: place) } label: {
+        Label {
             HStack(spacing: Theme.Space.s2) {
-                Image(systemName: icon)
-                    .font(.system(size: Theme.Icon.row))
-                    .foregroundStyle(tint ?? (isActive ? Theme.Colors.accent : Theme.Colors.textSecondary))
-                    .frame(width: Theme.Icon.sidebar)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .font(Theme.font(.body, isActive ? .semibold : .regular))
-                    .lineLimit(1)
-                Spacer()
+                Text(title).font(Theme.font(.body)).lineLimit(1)
+                Spacer(minLength: 0)
                 if let note {
                     Text(note)
                         .font(Theme.font(.caption, .semibold))
@@ -132,21 +121,16 @@ struct MacSidebar: View {
                 if let count, count > 0 {
                     Text("\(count)")
                         .font(Theme.font(.caption))
-                        .foregroundStyle(Theme.Colors.textTertiary)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                         .accessibilityLabel("\(count)개")
                 }
             }
-            .frame(height: Theme.Size.rowSidebar)
-            .padding(.horizontal, Theme.Space.s2)
-            .background(isActive ? Theme.Colors.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-            .contentShape(Rectangle())
+        } icon: {
+            Image(systemName: icon).foregroundStyle(tint ?? Theme.Colors.textSecondary)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(Theme.Colors.textPrimary)
-        .listRowInsets(EdgeInsets())
-        .listRowSeparator(.hidden)
+        .tag(place)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
 
     private func listRow(_ list: TaskList) -> some View {
@@ -190,9 +174,7 @@ struct MacSidebar: View {
             }
         }
         .padding(.top, Theme.Space.s3)
-        .padding(.horizontal, Theme.Space.s2)
-        .listRowInsets(EdgeInsets())
-        .listRowSeparator(.hidden)
+        .selectionDisabled()
     }
 
     private func sectionHeader<Items: View>(_ title: String, @ViewBuilder _ items: @escaping () -> Items) -> some View {

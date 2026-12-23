@@ -227,6 +227,7 @@
   --width-palette: 520px;
   --width-quick-add: 440px;
   --width-form: 520px;
+  --width-reading: 680px;
   --width-form-label: 80px;
 
   /* 캘린더와 집중 */
@@ -242,7 +243,7 @@
   --size-seat: 36px;
   --width-pass: 320px;
   --height-barcode: 36px;
-  --height-sky: 350px;
+  --height-sky: 240px;
   --height-sky-short: 230px;
   --size-tool-icon: 24px;
   --size-ticket-notch: 11px;

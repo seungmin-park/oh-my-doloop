@@ -19,30 +19,32 @@ struct TodayView: View {
     @State private var month: LogicalDay?
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                if isCompact { TodaySky(model: model) }
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    OverdueSection(model: model, onOpen: onOpen, onEdit: onEdit, isCompact: isCompact)
-                    DayFlow(model: model, onOpen: onOpen, onEdit: onEdit, isCompact: isCompact)
-                        .padding(.top, isCompact ? 0 : Theme.Space.s3)
-                    later
-                }
-                .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
-                .padding(.vertical, isCompact ? Theme.Space.s5 : Theme.Space.s4)
-                // 판이 하늘 위로 올라와 겹친다.
-                .background(Theme.Colors.bgPane, in: UnevenRoundedRectangle(topLeadingRadius: isCompact ? Theme.Radius.sheet : 0, topTrailingRadius: isCompact ? Theme.Radius.sheet : 0))
-                .padding(.top, isCompact ? -Theme.Radius.sheet : 0)
+        ScrollView {
+            TodaySky(model: model)
+            VStack(alignment: .leading, spacing: 0) {
+                WeekStrip(selected: model.day, today: model.today, lights: model.weekLights) { model.show(day: $0) }
+                OverdueSection(model: model, onOpen: onOpen, onEdit: onEdit, isCompact: isCompact)
+                DayFlow(model: model, onOpen: onOpen, onEdit: onEdit)
+                later
             }
-            .ignoresSafeArea(edges: isCompact ? .top : [])
-            if !isCompact {
-                QuickAddField { model.add($0) }
-                    .padding(.horizontal, Theme.Space.s5)
-            }
+            .frame(maxWidth: Theme.Size.widthReading)
+            .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
+            .padding(.vertical, Theme.Space.s5)
+            .frame(maxWidth: .infinity)
+            // 판이 하늘 위로 올라와 겹친다.
+            .background(Theme.Colors.bgPane, in: UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet))
+            .padding(.top, -Theme.Radius.sheet)
         }
+        .ignoresSafeArea(edges: .top)
+        #if os(macOS)
+        .safeAreaInset(edge: .bottom) { QuickAddField { model.add($0) } }
+        #endif
         .background(Theme.Colors.bgPane)
-        .modifier(phoneBar)
+        .modifier(TodayBar(
+            model: model, adding: $adding, showingMonth: $showingMonth, onGo: onGo,
+            onMonth: { month = model.day; showingMonth = true }, onSync: onSync, syncStatus: syncStatus,
+            modeItems: { modeItems }, monthPicker: { monthPicker }
+        ))
         .sheet(isPresented: $showingSettings) {
             RoutineSettingsView(model: model) { showingSettings = false }
                 #if os(macOS)
@@ -52,48 +54,6 @@ struct TodayView: View {
                 .presentationDetents([.large])
                 #endif
         }
-    }
-
-    private var header: some View {
-        HStack(alignment: .bottom, spacing: Theme.Space.s3) {
-            if !isCompact {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(model.isToday ? "오늘" : DayText.short(model.day))
-                        .font(Theme.font(.largeTitle, .semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("\(DayText.long(model.day)), 루틴 \(model.routineCount)개 중 \(model.routineDoneCount)개 달성")
-                        .font(Theme.font(.body))
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                    HStack(spacing: Theme.Space.s3) {
-                        modeMenu
-                        monthButton
-                        if model.isToday {
-                            shortcut(model.runs.run == nil ? "순서대로" : "실행 중", "play.circle") { onGo(.run) }
-                            shortcut("마감", model.closing.isClosed ? "moon.fill" : "moon") { onGo(.closing) }
-                        }
-                    }
-                    .padding(.top, Theme.Space.s1)
-                }
-                Spacer(minLength: 0)
-            }
-            WeekStrip(selected: model.day, today: model.today, lights: model.weekLights) { model.show(day: $0) }
-                .frame(maxWidth: isCompact ? .infinity : Theme.Size.widthWeek)
-        }
-    }
-
-    /// 오늘의 모드를 바꾸고 루틴 설정을 연다. 지난 날은 그날의 모드를 보여 주기만 한다.
-    private var modeMenu: some View {
-        Menu {
-            modeItems
-        } label: {
-            Label("\(model.currentMode?.name ?? "기본") 모드", systemImage: "square.stack")
-                .font(Theme.font(.caption, .semibold))
-                .foregroundStyle(Theme.Colors.accent)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityLabel("모드: \(model.currentMode?.name ?? "기본")")
     }
 
     @ViewBuilder private var modeItems: some View {
@@ -108,38 +68,7 @@ struct TodayView: View {
         Button("루틴 설정…", systemImage: "slider.horizontal.3") { showingSettings = true }
     }
 
-    /// iPhone의 제목과 도구. Mac은 창 안의 머리를 그대로 쓴다.
-    private var phoneBar: some ViewModifier {
-        #if os(iOS)
-        TodayPhoneBar(model: model, adding: $adding, onGo: onGo, onMonth: { month = model.day; showingMonth = true }, onSync: onSync, syncStatus: syncStatus, modeItems: { modeItems }, monthPicker: { monthPicker }, showingMonth: $showingMonth)
-        #else
-        EmptyModifier()
-        #endif
-    }
-
-    private func shortcut(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(Theme.font(.caption, .semibold))
-                .foregroundStyle(Theme.Colors.accent)
-        }
-        .buttonStyle(.plain)
-    }
-
     /// 이달의 신호등. 날을 누르면 그날로 간다.
-    private var monthButton: some View {
-        Button {
-            month = model.day
-            showingMonth = true
-        } label: {
-            Label("달력", systemImage: "calendar")
-                .font(Theme.font(.caption, .semibold))
-                .foregroundStyle(Theme.Colors.accent)
-        }
-        .buttonStyle(.plain)
-        .popover(isPresented: $showingMonth) { monthPicker }
-    }
-
     private var monthPicker: some View {
         let shown = month ?? model.day
         let lights = model.monthLights(shown)
@@ -165,15 +94,15 @@ struct TodayView: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("시간 안 정한 일")
-                    .font(Theme.font(isCompact ? .caption : .body, .semibold))
+                    .font(Theme.font(.caption, .semibold))
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .padding(.bottom, Theme.Space.s1)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(items) { item in
-                    HStack(spacing: isCompact ? Theme.Space.s2 : Theme.Space.s3) {
+                    HStack(spacing: Theme.Space.s2) {
                         ItemControl(item: item) { model.toggle(item.id) }
                         RowBody(item: item, today: model.today, isSelected: !isCompact && model.selection == item.id)
-                            .onTapGesture { onOpen(item.id) }
+                            .opens { onOpen(item.id) }
                             .itemMenu(item, model: model, onEdit: onEdit)
                     }
                     .overlay(alignment: .bottom) {
@@ -200,33 +129,33 @@ struct TodayView: View {
     }
 }
 
-/// 하루 줄기: 아침·낮·저녁 항목을 한 줄기로 잇고, 지금 위치를 표시한다.
+/// 하루 흐름: 아침·낮·저녁으로 묶고, 지난 것과 남은 것 사이에 지금 위치를 표시한다.
 struct DayFlow: View {
     let model: TodayModel
     let onOpen: (ItemID) -> Void
     let onEdit: (ItemID) -> Void
-    /// iPhone은 폭이 좁아 줄기 대신 시간대 이름을 묶음 위에 둔다.
-    var isCompact = false
+    #if os(macOS)
+    private let showsSelection = true
+    #else
+    private let showsSelection = false
+    #endif
 
     private enum Entry {
-        case item(TodayItem, period: String?, isPast: Bool)
-        case gap(isPast: Bool)
+        case item(TodayItem, period: String?)
         case now(Date)
     }
 
     var body: some View {
         let entries = Self.entries(model)
         VStack(spacing: 0) {
-            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
-                if isCompact { compactRow(entry) } else { row(entry, isFirst: index == 0, isLast: index == entries.count - 1) }
-            }
+            ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in row(entry) }
         }
     }
 
     @ViewBuilder
-    private func compactRow(_ entry: Entry) -> some View {
+    private func row(_ entry: Entry) -> some View {
         switch entry {
-        case .item(let item, let period, _):
+        case .item(let item, let period):
             if let period {
                 Text(period)
                     .font(Theme.font(.caption, .semibold))
@@ -237,12 +166,10 @@ struct DayFlow: View {
             }
             HStack(spacing: Theme.Space.s2) {
                 ItemControl(item: item) { model.toggle(item.id) }
-                RowBody(item: item, today: model.today)
-                    .onTapGesture { onOpen(item.id) }
+                RowBody(item: item, today: model.today, isSelected: showsSelection && model.selection == item.id)
+                    .opens { onOpen(item.id) }
                     .itemMenu(item, model: model, onEdit: onEdit)
             }
-        case .gap:
-            EmptyView()
         case .now(let date):
             HStack(spacing: Theme.Space.s2) {
                 Circle().fill(Theme.Colors.accent).frame(width: Theme.Size.dot, height: Theme.Size.dot)
@@ -257,73 +184,19 @@ struct DayFlow: View {
         }
     }
 
-    @ViewBuilder
-    private func row(_ entry: Entry, isFirst: Bool, isLast: Bool) -> some View {
-        switch entry {
-        case .item(let item, let period, let isPast):
-            HStack(spacing: Theme.Space.s3) {
-                periodLabel(period, color: Theme.Colors.textSecondary)
-                ZStack {
-                    Spine(isPast: isPast, cutTop: isFirst, cutBottom: isLast)
-                    ItemControl(item: item) { model.toggle(item.id) }
-                }
-                RowBody(item: item, today: model.today, isSelected: model.selection == item.id)
-                    .onTapGesture { onOpen(item.id) }
-                    .itemMenu(item, model: model, onEdit: onEdit)
-            }
-        case .gap(let isPast):
-            HStack(spacing: Theme.Space.s3) {
-                periodLabel(nil, color: .clear)
-                Spine(isPast: isPast, cutTop: isFirst, cutBottom: isLast)
-                Spacer(minLength: 0)
-            }
-            .frame(height: Theme.Space.s3)
-        case .now(let date):
-            HStack(spacing: Theme.Space.s3) {
-                periodLabel("지금", color: Theme.Colors.accent)
-                ZStack {
-                    Spine(isPast: true, cutTop: isFirst, cutBottom: true)
-                    Spine(isPast: false, cutTop: true, cutBottom: isLast)
-                    Circle().fill(Theme.Colors.accent).frame(width: Theme.Size.nowDot, height: Theme.Size.nowDot)
-                }
-                HStack(spacing: Theme.Space.s2) {
-                    Text(DayText.clock(date))
-                        .font(Theme.font(.caption, .semibold))
-                    Rectangle().fill(Theme.Colors.accent).frame(height: Theme.Size.widthSpine)
-                }
-                .foregroundStyle(Theme.Colors.accent)
-            }
-            .frame(minHeight: Theme.Size.rowSidebar)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("지금 \(date.formatted(date: .omitted, time: .shortened))"))
-        }
-    }
-
-    private func periodLabel(_ text: String?, color: Color) -> some View {
-        Text(text ?? "")
-            .font(Theme.font(.body, .semibold))
-            .foregroundStyle(color)
-            .frame(width: Theme.Size.widthPeriod, alignment: .leading)
-            .accessibilityHidden(text == nil)
-    }
-
-    /// 시간대 묶음 사이에 틈을 두고, 지난 항목과 남은 항목 사이에 지금 표시를 끼운다.
+    /// 지난 항목과 남은 항목 사이에 지금 표시를 끼운다.
     private static func entries(_ model: TodayModel) -> [Entry] {
         var result: [Entry] = []
         var nowPlaced = !model.isToday
         for period in [Period.morning, .day, .evening] {
             let items = model.items(in: period)
             guard !items.isEmpty else { continue }
-            if !result.isEmpty {
-                result.append(.gap(isPast: !nowPlaced))
-            }
             for (index, item) in items.enumerated() {
-                let isPast = model.isBeforeNow(item)
-                if !nowPlaced, !isPast {
+                if !nowPlaced, !model.isBeforeNow(item) {
                     result.append(.now(model.now))
                     nowPlaced = true
                 }
-                result.append(.item(item, period: index == 0 ? period.title : nil, isPast: isPast))
+                result.append(.item(item, period: index == 0 ? period.title : nil))
             }
         }
         if !nowPlaced { result.append(.now(model.now)) }

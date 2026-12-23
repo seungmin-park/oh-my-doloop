@@ -20,6 +20,6 @@ struct DoloopMacApp: App {
             )
         }
         .defaultSize(width: Theme.Size.macWindowWidth, height: Theme.Size.macWindowHeight)
-        .windowToolbarStyle(.unifiedCompact(showsTitle: false))
+        .windowToolbarStyle(.unified)
     }
 }
