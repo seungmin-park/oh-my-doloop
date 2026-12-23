@@ -38,6 +38,17 @@ enum AppStore {
     }
 }
 
+/// 이 기기에만 두는 화면·소리 설정.
+enum AppSettings {
+    /// 시험용 데이터 폴더로 띄운 디버그 빌드는 설정도 따로 써서, 설치된 앱의 설정을 바꾸지 않는다.
+    nonisolated(unsafe) static let defaults: UserDefaults = {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["DOLOOP_DATA_DIR"] != nil, let test = UserDefaults(suiteName: "app.ohmydoloop.debug") { return test }
+        #endif
+        return .standard
+    }()
+}
+
 enum AppStoreError: LocalizedError {
     case missingAppGroup
 

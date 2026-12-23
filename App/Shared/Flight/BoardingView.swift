@@ -339,6 +339,7 @@ struct TakeoffView: View {
                 PrimaryButton(title: "이륙") {
                     ReminderScheduler.shared.requestPermission(then: model.store, flights: model)
                     model.takeOff()
+                    if let flight = model.active, let progress = model.progress { FlightSound.shared.takeOff(flight, progress: progress) }
                 }
                 SecondaryButton(title: "탑승권으로 돌아가기") { model.go(.pass) }
             }

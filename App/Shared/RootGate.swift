@@ -11,6 +11,7 @@ struct RootGate<Content: View>: View {
             switch result {
             case .success(let (model, sync)):
                 content(model, sync)
+                    .defaultAppStorage(AppSettings.defaults)
                     .task { await sync.runPeriodically() }
             case .failure(let error):
                 Text("데이터를 열지 못했습니다: \(error.localizedDescription)")
@@ -28,10 +29,14 @@ struct RootGate<Content: View>: View {
                 let model = TodayModel(store: store)
                 model.onReload = { [weak model] in
                     ReminderScheduler.shared.reschedule(from: store)
-                    if let model { ReminderScheduler.shared.scheduleArrival(model.flights) }
+                    if let model {
+                        ReminderScheduler.shared.scheduleArrival(model.flights)
+                        FlightSound.shared.follow(model.flights.active, progress: model.flights.progress)
+                    }
                 }
                 ReminderScheduler.shared.reschedule(from: store)
                 ReminderScheduler.shared.scheduleArrival(model.flights)
+                FlightSound.shared.follow(model.flights.active, progress: model.flights.progress)
                 return (model, SyncController(model: model))
             }
         }

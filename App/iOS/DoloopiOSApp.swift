@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct DoloopiOSApp: App {
+    @UIApplicationDelegateAdaptor(OrientationDelegate.self) private var delegate
+
     init() {
         Theme.registerFonts()
     }

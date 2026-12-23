@@ -12,9 +12,18 @@ struct InFlightView: View {
     @State private var now = Date()
     @State private var viewing = Viewing.route
     @State private var showingSettings = false
+    @State private var showingSound = false
     @State private var confirmingAbandon = false
     @AppStorage("flight.awake") private var awake = AwakeMode.auto
     @AppStorage("flight.scenery") private var scenery = Scenery.cloud
+
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var height
+    /// 가로로 돌린 iPhone처럼 높이가 낮으면 정보판을 왼쪽에 둔다.
+    private var isShort: Bool { height == .compact }
+    #else
+    private let isShort = false
+    #endif
 
     private enum Viewing: CaseIterable {
         case window, route, map
@@ -57,8 +66,8 @@ struct InFlightView: View {
             }
         }
         .ignoresSafeArea(edges: .bottom)
-        .overlay(alignment: .top) { controls }
-        .overlay(alignment: FlightMetrics.actionOnTop ? .topLeading : .bottom) {
+        .overlay(alignment: .top) { controls(progress) }
+        .overlay(alignment: FlightMetrics.actionOnTop ? .topLeading : isShort ? .bottomLeading : .bottom) {
             board(progress)
                 .frame(maxWidth: Theme.Size.widthPass + Theme.Size.widthTimeRuler)
                 .padding(Theme.Space.s3)
@@ -72,8 +81,8 @@ struct InFlightView: View {
         }
     }
 
-    private var controls: some View {
-        HStack {
+    private func controls(_ progress: FlightProgress) -> some View {
+        HStack(spacing: Theme.Space.s2) {
             Picker("보기", selection: $viewing) {
                 ForEach(Viewing.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -82,18 +91,32 @@ struct InFlightView: View {
             .fixedSize()
             .background(Theme.Colors.bgRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
             Spacer()
-            Button { showingSettings = true } label: {
-                Image(systemName: "ellipsis")
-                    .frame(width: FlightMetrics.target, height: FlightMetrics.target)
-                    .background(Theme.Colors.bgRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("비행 설정")
-            .popover(isPresented: $showingSettings) { settings }
+            #if os(iOS)
+            tool("rotate.right", "가로·세로 바꾸기") { Orientation.toggle() }
+            #endif
+            tool(hasSound ? "speaker.wave.2" : "speaker.slash", "기내 소리") { showingSound = true }
+                .popover(isPresented: $showingSound) { SoundPanel(flight: flight, progress: progress) }
+            tool("ellipsis", "비행 설정") { showingSettings = true }
+                .popover(isPresented: $showingSettings) { settings }
         }
         .shadow(color: Theme.Colors.shadow, radius: Theme.Shadow.raisedRadius, y: Theme.Shadow.raisedY)
         .padding(Theme.Space.s3)
+    }
+
+    private var hasSound: Bool {
+        let choice = FlightSound.shared.choice
+        return choice.selected.map { choice.isOn($0, flight: flight.id) } ?? false
+    }
+
+    private func tool(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .frame(width: FlightMetrics.target, height: FlightMetrics.target)
+                .background(Theme.Colors.bgRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
     }
 
     private var settings: some View {

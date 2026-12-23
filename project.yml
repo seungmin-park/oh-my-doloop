@@ -53,7 +53,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.ohmydoloop
         INFOPLIST_KEY_CFBundleDisplayName: Doloop
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        # 비행 중에만 가로를 쓴다. 나머지 화면은 OrientationDelegate가 세로로 묶는다.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        # 비행 소리의 백그라운드 재생. 나머지 값은 위 설정에서 만들어 합쳐진다.
+        INFOPLIST_FILE: App/iOS/Info.plist
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: App/iOS/Doloop.entitlements
   DoloopAppTests:
@@ -67,6 +70,8 @@ targets:
       - App/Shared/TodayModel+Calendar.swift
       - App/Shared/Flight/FlightModel.swift
       - App/Shared/TextDraft.swift
+      - App/Shared/Flight/Sound/SoundSynth.swift
+      - App/Shared/Flight/Sound/SoundChoice.swift
       - App/Shared/ItemForms.swift
       - App/Shared/Describe.swift
       - App/Shared/DeviceIdentity.swift
