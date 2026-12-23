@@ -109,6 +109,7 @@ final class FlightSound {
         // 듣던 음악이 있으면 직접 고르기 전까지 끊지 않는다.
         if !isAsked, playing == nil || !engine.isRunning, isOtherAudioPlaying {
             playing = nil
+            holdsPlayback = false
             choice.isHeld = true
             return
         }
@@ -259,6 +260,8 @@ final class FlightSound {
         loading?.cancel()
         loading = nil
         playing = nil
+        // 시스템이 장치를 가져갔다. 다음 효과음은 다시 다른 앱의 소리와 섞는다.
+        holdsPlayback = false
     }
 
     private func restart() {
