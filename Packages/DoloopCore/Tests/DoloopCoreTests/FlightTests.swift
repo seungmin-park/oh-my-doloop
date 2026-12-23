@@ -274,6 +274,29 @@ struct FlightTests {
         #expect(progress.pausedSeconds == 600)
     }
 
+    @Test("한쪽에서 정지한 비행을 다른 쪽에서 착륙하면 거리는 전부, 시간은 정지를 빼고 센다")
+    func mergePauseAndLand() throws {
+        let (clockA, clockB) = (TestClock("2026-11-23 10:00"), TestClock("2026-11-23 10:00"))
+        let a = try makeStore(device: "mac", clock: clockA)
+        let b = try makeStore(device: "iphone", clock: clockB)
+        let id = try a.takeOff(jeju).id
+        try exchange(a, b, 1)
+        clockA.set("2026-11-23 10:10")
+        try a.pauseFlight(id: id)
+        clockB.set("2026-11-23 10:50")
+        try b.landFlight(id: id, .done)
+        try exchange(a, b, 2)
+        for store in [a, b] {
+            let flight = try store.flight(id: id)!
+            let progress = flight.progress(at: at("12:00"))
+            #expect(progress.phase == .landed(.done))
+            #expect(progress.flownKm == flight.distanceKm)
+            #expect(progress.fraction == 1)
+            #expect(progress.flownSeconds == 600)
+            #expect(progress.pausedSeconds == 2_400)
+        }
+    }
+
     @Test("한쪽은 포기하고 한쪽은 착륙하면 먼저 끝낸 쪽으로 두 기기가 같아진다")
     func mergeEnd() throws {
         let (clockA, clockB) = (TestClock("2026-11-23 10:00"), TestClock("2026-11-23 10:00"))

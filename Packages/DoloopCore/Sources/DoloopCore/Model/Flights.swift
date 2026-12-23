@@ -88,7 +88,7 @@ public struct FlightProgress: Hashable, Sendable {
     public let pausedSeconds: Double
     /// 연장을 더한 전체 비행 시간.
     public let totalSeconds: Double
-    /// 난 거리. 연장한 동안은 도착지 위를 돌므로 늘지 않는다.
+    /// 난 거리. 착륙했으면 전체 거리다. 연장한 동안은 도착지 위를 돌므로 늘지 않는다.
     public let flownKm: Double
     /// 전체 시간을 다 난 시각이나 포기한 시각. 아직 나는 중이면 `nil`.
     public let endedAt: Date?
@@ -158,7 +158,9 @@ extension Flight {
 
         let phase = final?.phase ?? (isPaused ? .paused : reachedAt == nil ? .flying : .arrived)
         let endedAt = final?.at ?? reachedAt
-        let fraction = min(1, flown / planned)
+        // 다른 기기의 정지가 뒤늦게 합쳐져도 착륙한 비행은 끝까지 간 것이다. 난 시간에서는 정지를 그대로 뺀다.
+        let hasLanded = if case .landed = phase { true } else { false }
+        let fraction = hasLanded ? 1 : min(1, flown / planned)
         return FlightProgress(
             phase: phase,
             flownSeconds: flown,
