@@ -23,6 +23,14 @@ public enum DoloopError: Error, Equatable, Sendable {
     case notScheduled
     /// 습관에는 끝낸 날 기준 반복과 횟수 제한을 쓰지 않는다.
     case unsupportedRepeat
+    /// 끝나지 않은 비행이 있다.
+    case flightInProgress
+    /// 지금 비행 상태에서 할 수 없는 일이다.
+    case flightState
+    /// 목록에 없는 공항이거나 출발지와 도착지가 같다.
+    case invalidAirport
+    /// 지금 있는 공항이 아닌 곳에서 출발하려 했다.
+    case wrongDeparture
     case corruptValue(String)
 }
 
