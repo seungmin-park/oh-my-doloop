@@ -19,6 +19,23 @@
   font-display: swap;
 }
 
+/* 비행 화면의 LCD 숫자만 쓴다. 라이선스는 fonts/Doto-OFL.txt */
+@font-face {
+  font-family: "Doto";
+  src: url("fonts/Doto-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Doto";
+  src: url("fonts/Doto-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
 
@@ -49,11 +66,38 @@
   --color-status-skipped: light-dark(#696270, #A49DAB);
   --color-on-status: light-dark(#FFFFFF, #201E24);
 
+  /* 목록·루틴 묶음에 정하는 색. 할 일·습관이 따른다. 비행 좌석과 항로를 칠한다. */
+  --color-label-1: light-dark(#0A6A8F, #74C7E6);
+  --color-label-2: light-dark(#1F7A4D, #5CC98F);
+  --color-label-3: light-dark(#8F6400, #E0B04A);
+  --color-label-4: light-dark(#A33F6B, #EE8FB8);
+  --color-label-5: light-dark(#5B4CB0, #A99BF0);
+  --color-label-6: light-dark(#B04E1F, #F09A6A);
+
+  /* 비행 지도와 지구본. 사실 테마와 무채색 테마 */
+  --color-map-sea: light-dark(#DCE8EE, #18262E);
+  --color-map-land: light-dark(#F3EFE6, #2E2C33);
+  --color-map-coast: light-dark(#C9C2B4, #4A4652);
+  --color-globe-sea: light-dark(#1E4F6E, #12324A);
+  --color-globe-land: light-dark(#6E8F5A, #4E6B45);
+  --color-globe-mono-sea: light-dark(#E4E2E7, #1A191D);
+  --color-globe-mono-land: light-dark(#B9B5BF, #4A4750);
+  --color-globe-route: light-dark(#FFFFFF, #FFFFFF);
+
+  /* 비행기 창밖. 창 둘레 벽, 창틀, 하늘, 구름 */
+  --color-cabin: light-dark(#E7E4EA, #1A181D);
+  --color-window-frame: light-dark(#D3CFD8, #3A3740);
+  --color-sky-top: light-dark(#5F9EC4, #1A2C4A);
+  --color-sky-bottom: light-dark(#C9E3F0, #4F5F84);
+  --color-cloud: light-dark(rgb(255 255 255 / 0.86), rgb(214 220 236 / 0.5));
+
   --color-overlay: light-dark(rgb(37 33 42 / 0.28), rgb(0 0 0 / 0.52));
   --color-shadow: light-dark(rgb(37 33 42 / 0.16), rgb(0 0 0 / 0.48));
 
   /* 글꼴 */
   --font-family: "Pretendard", -apple-system, BlinkMacSystemFont, sans-serif;
+  /* 비행 화면 LCD 스타일만 쓴다 */
+  --font-family-lcd: "Doto", ui-monospace, monospace;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
 
@@ -74,6 +118,10 @@
   --line-height-screen-title: 28px;
   --font-size-stat: 28px;
   --line-height-stat: 36px;
+  --font-size-lcd: 28px;
+  --line-height-lcd: 32px;
+  --font-size-lcd-large: 44px;
+  --line-height-lcd-large: 48px;
 
   /* 간격 */
   --space-1: 4px;
@@ -137,6 +185,19 @@
   --width-calendar-pool: 176px;
   --size-focus-ring: 240px;
 
+  /* 비행 */
+  --height-flight-map: 300px;
+  --width-time-ruler: 64px;
+  --size-seat: 36px;
+  --width-pass: 320px;
+  --height-barcode: 36px;
+  --size-window: 300px;
+  --width-window-frame: 18px;
+  --size-globe: 320px;
+  --size-hold: 56px;
+  --size-plane: 28px;
+  --size-cloud: 160px;
+
   /* 목업 기기 크기 */
   --mock-mac-width: 1120px;
   --mock-mac-height: 760px;
@@ -163,6 +224,9 @@
 
   /* 움직임 */
   --motion-fast: 120ms;
+  --motion-tear: 600ms;
+  --motion-hold: 1500ms;
+  --motion-cloud: 48s;
 }
 
 :root[data-theme="light"] {

@@ -41,10 +41,13 @@ function renderPhoneTabs(active) {
   const tabs = [
     ["today", PHONE_TODAY, "today", "오늘"],
     ["calendar", "ios-calendar.html", "calendar", "캘린더"],
+    ["flight", "ios-flight.html", "flight", "비행"],
     ["stats", "ios-stats.html", "stats", "통계"],
     ["closing", "ios-closing.html", "moon", "마감"],
   ];
   host.innerHTML = tabs.map(([id, href, iconId, label]) => `<a class="tab ${id === active ? "is-active" : ""}" href="${href}" ${id === active ? 'aria-current="page"' : ""}>${mockIcon(iconId, "icon--sidebar")}${label}</a>`).join("");
+  const flight = currentFlight();
+  if (flight && active !== "flight") host.insertAdjacentHTML("beforebegin", `<a class="flying-bar" href="ios-flight.html">${mockIcon("flight", "icon--sidebar")}<span>${escapeHtml(flight.summary)}</span><strong>비행 중</strong></a>`);
 }
 
 function initPhone(active) {
@@ -57,6 +60,7 @@ function initPhone(active) {
     tools.querySelector("[data-phone-reset]").addEventListener("click", () => {
       try {
         sessionStorage.removeItem(PHONE_KEY);
+        sessionStorage.removeItem("doloop-flight");
       } catch {
         // 저장소를 못 쓰면 새로고침만 한다.
       }

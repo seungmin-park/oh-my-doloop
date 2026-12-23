@@ -1,4 +1,4 @@
-// 루틴 순서대로 실행. Mac 집중 화면과 iPhone 루틴 실행이 같이 쓴다.
+// 루틴 순서대로 실행. Mac과 iPhone이 같이 쓴다.
 let steps = [];
 let current = 0;
 let left = 0;
