@@ -42,6 +42,8 @@ struct MacSidebar: View {
             row(.today, icon: "sun.max", title: "오늘", count: model.place == .today ? model.openCount : nil)
             row(.calendar, icon: "calendar", title: "캘린더", count: nil)
             row(.flight, icon: "airplane", title: "비행", count: nil, note: model.flights.active == nil ? nil : "비행 중")
+            row(.run, icon: "play.circle", title: "루틴 실행", count: nil, note: model.runs.run == nil ? nil : "실행 중")
+            row(.closing, icon: "moon", title: "하루 마감", count: nil, note: model.closing.isClosed ? "마침" : nil)
             row(.inbox, icon: "tray", title: "수집함", count: model.listCounts[""])
                 .dropDestination(for: String.self) { items, _ in drop(items, toList: nil) }
 

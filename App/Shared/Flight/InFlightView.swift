@@ -325,7 +325,7 @@ enum AwakeMode: String, CaseIterable {
 }
 
 /// 나는 동안 화면이 꺼지지 않게 한다. 자동은 저전력 모드에서 쉰다.
-private struct KeepAwake: ViewModifier {
+struct KeepAwake: ViewModifier {
     let mode: AwakeMode
     let isFlying: Bool
     @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled

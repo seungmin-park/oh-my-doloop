@@ -68,6 +68,8 @@ struct RoutineForm: Equatable {
     var groupID: String?
     /// 비어 있으면 모든 모드에 나온다.
     var modeIDs: Set<String>
+    /// 순서대로 실행할 때 쓰는 시간(분).
+    var minutes: Int?
 
     init(_ version: RoutineVersion) {
         base = version
@@ -79,6 +81,7 @@ struct RoutineForm: Equatable {
         schedule = version.schedule
         groupID = version.groupID
         modeIDs = version.modeIDs
+        minutes = version.minutes
         let rule = version.repeatRule
         switch rule.cadence {
         case .everyDays(1) where rule.excludedWeekdays.isEmpty:
@@ -116,6 +119,7 @@ struct RoutineForm: Equatable {
         if rule != latest.repeatRule { patch.repeatRule = rule }
         if groupID != latest.groupID { patch.groupID = .some(groupID) }
         if modeIDs != latest.modeIDs { patch.modeIDs = modeIDs }
+        if minutes != latest.minutes { patch.minutes = .some(minutes) }
         return patch
     }
 

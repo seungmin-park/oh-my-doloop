@@ -8,6 +8,8 @@ struct TodayView: View {
     let onOpen: (ItemID) -> Void
     let onEdit: (ItemID) -> Void
     var isCompact = false
+    /// 루틴 실행이나 하루 마감으로 간다.
+    var onGo: (Place) -> Void = { _ in }
     @State private var showingSettings = false
     @State private var showingMonth = false
     @State private var month: LogicalDay?
@@ -55,6 +57,10 @@ struct TodayView: View {
                 HStack(spacing: Theme.Space.s3) {
                     modeMenu
                     monthButton
+                    if model.isToday {
+                        shortcut(model.runs.run == nil ? "순서대로" : "실행 중", "play.circle") { onGo(.run) }
+                        shortcut("마감", model.closing.isClosed ? "moon.fill" : "moon") { onGo(.closing) }
+                    }
                 }
                 .padding(.top, Theme.Space.s1)
             }
@@ -85,6 +91,15 @@ struct TodayView: View {
         .buttonStyle(.plain)
         .fixedSize()
         .accessibilityLabel("모드: \(model.currentMode?.name ?? "기본")")
+    }
+
+    private func shortcut(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(Theme.font(.caption, .medium))
+                .foregroundStyle(Theme.Colors.accent)
+        }
+        .buttonStyle(.plain)
     }
 
     /// 이달의 신호등. 날을 누르면 그날로 간다.
@@ -205,7 +220,7 @@ struct DayFlow: View {
                     Circle().fill(Theme.Colors.accent).frame(width: Theme.Size.nowDot, height: Theme.Size.nowDot)
                 }
                 HStack(spacing: Theme.Space.s2) {
-                    Text(date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                    Text(DayText.clock(date))
                         .font(Theme.font(.caption, .medium))
                     Rectangle().fill(Theme.Colors.accent).frame(height: Theme.Size.widthSpine)
                 }

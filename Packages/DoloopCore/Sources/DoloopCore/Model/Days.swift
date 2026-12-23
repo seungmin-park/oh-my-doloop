@@ -54,9 +54,30 @@ public struct RoutineHistory: Hashable, Sendable {
     public let streak: Streak
 }
 
-public struct DayNote: Hashable, Sendable {
+/// 하루 마감: 회고 한 줄과 마친 시각. 다시 열면 마친 시각이 사라진다.
+public struct DayClosing: Hashable, Sendable {
+    public static let noteLimit = 100
+
     public let day: LogicalDay
-    public var text: String
+    public var note: String
+    public var closedAt: Date?
+
+    public init(day: LogicalDay, note: String = "", closedAt: Date? = nil) {
+        self.day = day
+        self.note = note
+        self.closedAt = closedAt
+    }
+
+    public var isClosed: Bool { closedAt != nil }
+}
+
+/// 순서대로 실행에서 잰 습관 하나의 시간.
+public struct RunStep: Hashable, Identifiable, Sendable {
+    public let id: String
+    public let routineID: String
+    public let day: LogicalDay
+    public let seconds: Double
+    public let finishedAt: Date
 }
 
 /// 보기별 수동 정렬. 항목과 분리해서 저장한다.

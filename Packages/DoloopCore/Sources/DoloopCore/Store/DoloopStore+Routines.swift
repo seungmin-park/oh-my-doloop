@@ -13,6 +13,8 @@ public struct RoutineDraft: Hashable, Sendable {
     public var groupID: String?
     /// 비어 있으면 모든 모드에 나온다.
     public var modeIDs: Set<String>
+    /// 순서대로 실행할 때 쓰는 시간(분).
+    public var minutes: Int?
 
     public init(
         title: String,
@@ -23,7 +25,8 @@ public struct RoutineDraft: Hashable, Sendable {
         miniTitle: String? = nil,
         maxTitle: String? = nil,
         groupID: String? = nil,
-        modeIDs: Set<String> = []
+        modeIDs: Set<String> = [],
+        minutes: Int? = nil
     ) {
         self.title = title
         self.cue = cue
@@ -34,6 +37,7 @@ public struct RoutineDraft: Hashable, Sendable {
         self.maxTitle = maxTitle
         self.groupID = groupID
         self.modeIDs = modeIDs
+        self.minutes = minutes
     }
 }
 
@@ -51,6 +55,8 @@ public struct RoutinePatch: Hashable, Sendable {
     /// `.some(nil)`이면 묶음에서 뺀다.
     public var groupID: String??
     public var modeIDs: Set<String>?
+    /// `.some(nil)`이면 지운다.
+    public var minutes: Int??
 
     public init(
         title: String? = nil,
@@ -61,7 +67,8 @@ public struct RoutinePatch: Hashable, Sendable {
         miniTitle: String?? = nil,
         maxTitle: String?? = nil,
         groupID: String?? = nil,
-        modeIDs: Set<String>? = nil
+        modeIDs: Set<String>? = nil,
+        minutes: Int?? = nil
     ) {
         self.title = title
         self.cue = cue
@@ -72,6 +79,7 @@ public struct RoutinePatch: Hashable, Sendable {
         self.maxTitle = maxTitle
         self.groupID = groupID
         self.modeIDs = modeIDs
+        self.minutes = minutes
     }
 
     fileprivate func apply(to draft: inout RoutineDraft) -> Set<String> {
@@ -85,6 +93,7 @@ public struct RoutinePatch: Hashable, Sendable {
         if let maxTitle { draft.maxTitle = maxTitle; fields.insert("max_title") }
         if let groupID { draft.groupID = groupID; fields.insert("group_id") }
         if let modeIDs { draft.modeIDs = modeIDs; fields.insert("modes") }
+        if let minutes { draft.minutes = minutes; fields.insert("minutes") }
         return fields
     }
 }
@@ -126,7 +135,8 @@ extension DoloopStore {
                 miniTitle: latest.miniTitle,
                 maxTitle: latest.maxTitle,
                 groupID: latest.groupID,
-                modeIDs: latest.modeIDs
+                modeIDs: latest.modeIDs,
+                minutes: latest.minutes
             )
             let touched = patch.apply(to: &draft)
             try Self.requireRoutineRefs(
@@ -352,6 +362,7 @@ extension DoloopStore {
     private func versionFields(_ draft: RoutineDraft, anchor: LogicalDay) throws -> [String: DatabaseValue] {
         let title = try cleanedTitle(draft.title)
         guard draft.maxCountPerDay >= 1 else { throw DoloopError.invalidCount }
+        if let minutes = draft.minutes, !RoutineVersion.minuteRange.contains(minutes) { throw DoloopError.invalidCount }
         guard draft.repeatRule.isRoutineCompatible else { throw DoloopError.unsupportedRepeat }
         guard draft.repeatRule.nextOccurrence(onOrAfter: anchor, anchor: anchor) != nil else {
             throw DoloopError.repeatNeverOccurs
@@ -366,6 +377,8 @@ extension DoloopStore {
             "max_title": (draft.maxTitle ?? "").databaseValue,
             "group_id": (draft.groupID ?? "").databaseValue,
             "modes": Self.modesValue(draft.modeIDs).databaseValue,
+            // 0은 시간을 지웠다는 뜻이다. 비어 있으면 앞 버전의 값을 쓴다.
+            "minutes": (draft.minutes ?? 0).databaseValue,
         ]
     }
 
@@ -380,6 +393,7 @@ extension DoloopStore {
             "max_title": (version.maxTitle ?? "").databaseValue,
             "group_id": (version.groupID ?? "").databaseValue,
             "modes": modesValue(version.modeIDs).databaseValue,
+            "minutes": (version.minutes ?? 0).databaseValue,
         ]
     }
 
@@ -466,6 +480,7 @@ extension DoloopStore {
         var miniTitle: String?
         var maxTitle: String?
         var modes: Set<String> = []
+        var minutes: Int?
         var result: [RoutineVersion] = []
         for row in rows {
             let rowTitle: String? = row["title"]
@@ -478,6 +493,8 @@ extension DoloopStore {
             let rowSchedule: String? = row["schedule"]
             let rowModes: String? = row["modes"]
             if let rowModes { modes = decodeModes(rowModes) }
+            let rowMinutes: Int? = row["minutes"]
+            if let rowMinutes { minutes = rowMinutes > 0 ? rowMinutes : nil }
             title = rowTitle ?? title
             cue = rowCue ?? cue
             maxCount = rowMaxCount ?? maxCount
@@ -502,7 +519,8 @@ extension DoloopStore {
                 maxCountPerDay: resolvedMaxCount,
                 miniTitle: miniTitle,
                 maxTitle: maxTitle,
-                modeIDs: modes
+                modeIDs: modes,
+                minutes: minutes
             ))
         }
         return result
@@ -549,6 +567,8 @@ extension DoloopStore {
         let maxTitle: String?
         /// 모드가 생기기 전의 기록에는 없다.
         let modes: [String]?
+        /// 시간이 생기기 전의 기록에는 없다.
+        let minutes: Int?
     }
 
     private static func encodeSnapshot(_ version: RoutineVersion) -> String {
@@ -564,7 +584,8 @@ extension DoloopStore {
             maxCountPerDay: version.maxCountPerDay,
             miniTitle: version.miniTitle,
             maxTitle: version.maxTitle,
-            modes: version.modeIDs.isEmpty ? nil : version.modeIDs.sorted()
+            modes: version.modeIDs.isEmpty ? nil : version.modeIDs.sorted(),
+            minutes: version.minutes
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -604,7 +625,8 @@ extension DoloopStore {
             maxCountPerDay: snapshot.maxCountPerDay,
             miniTitle: snapshot.miniTitle,
             maxTitle: snapshot.maxTitle,
-            modeIDs: Set(snapshot.modes ?? [])
+            modeIDs: Set(snapshot.modes ?? []),
+            minutes: snapshot.minutes
         )
     }
 

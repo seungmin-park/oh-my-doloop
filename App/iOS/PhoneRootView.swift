@@ -16,7 +16,7 @@ struct PhoneRootView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            TodayView(model: model, onOpen: open, onEdit: open, isCompact: true)
+            TodayView(model: model, onOpen: open, onEdit: open, isCompact: true, onGo: { path = [$0] })
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 0) {
@@ -76,6 +76,16 @@ struct PhoneRootView: View {
                             .onAppear { Orientation.allowLandscape(model.flights.active != nil) }
                             .onChange(of: model.flights.active != nil) { _, flying in Orientation.allowLandscape(flying) }
                             .onDisappear { Orientation.allowLandscape(false) }
+                    } else if place == .run {
+                        RunView(model: model.runs)
+                            .navigationTitle("")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .onAppear { if model.place != .run { model.show(place: .run) } }
+                    } else if place == .closing {
+                        ClosingView(model: model, onDone: { path = [] })
+                            .navigationTitle("")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .onAppear { if model.place != .closing { model.show(place: .closing) } }
                     } else if place == .calendar {
                         CalendarView(model: model, isCompact: true, onOpenTask: { model.selection = .task($0); detail = $0 })
                             .navigationTitle("")

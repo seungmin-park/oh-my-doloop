@@ -52,6 +52,10 @@ enum Place: Hashable {
     case calendar
     /// 비행(집중 타이머).
     case flight
+    /// 루틴 순서대로 실행.
+    case run
+    /// 하루 마감.
+    case closing
 }
 
 /// 하루 줄기의 시간대 묶음. 시간을 정하지 않은 항목은 `anytime`.
@@ -152,14 +156,24 @@ final class TodayModel {
 
     /// 비행 화면의 상태. 오늘 화면과 같은 저장소와 알림을 쓴다.
     @ObservationIgnored private(set) lazy var flights = FlightModel(today: self)
+    /// 루틴 순서대로 실행의 상태.
+    @ObservationIgnored private(set) lazy var runs = RunModel(today: self, defaults: runDefaults)
+    @ObservationIgnored private let runDefaults: UserDefaults
+    /// 오늘의 마감.
+    var closing: DayClosing
+    /// 오늘 비행과 실행에서 잰 시간(초).
+    var trackedSeconds = 0.0
+    /// 오늘 습관마다 실행에서 잰 시간(초).
+    var runSeconds: [String: Double] = [:]
 
     private let clock: () -> Date
     private let calendar: Calendar
     /// 이미 되돌린 동작. 알림 띠와 ⌘Z로 같은 동작을 두 번 되돌리지 않게 한다.
     private var undone = Set<UUID>()
 
-    init(store: DoloopStore, clock: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
+    init(store: DoloopStore, clock: @escaping () -> Date = Date.init, calendar: Calendar = .current, runDefaults: UserDefaults = .standard) {
         self.store = store
+        self.runDefaults = runDefaults
         self.clock = clock
         self.calendar = calendar
         now = clock()
@@ -167,6 +181,7 @@ final class TodayModel {
         today = current
         day = current
         calendarFocus = current
+        closing = DayClosing(day: current, note: "")
         reload()
     }
 
@@ -236,6 +251,8 @@ final class TodayModel {
                 break
             }
             try flights.reload()
+            try loadClosing()
+            runs.reload()
             revision += 1
             onReload?()
         } catch {
@@ -478,7 +495,7 @@ final class TodayModel {
         case .deleted, .notFound: "이미 지운 항목입니다"
         case .repeatNeverOccurs: "이 반복은 오는 날이 없습니다"
         case .unsupportedRepeat: "습관에는 쓸 수 없는 반복입니다"
-        case .pastDay: "지난 날의 모드는 바꿀 수 없습니다"
+        case .pastDay: "지난 날은 바꿀 수 없습니다"
         case .nameTaken: "같은 이름이 이미 있어 되살리지 않았습니다"
         case .slotTaken: "그 시간에 다른 일정이 있습니다"
         case .flightInProgress: "이미 비행 중입니다. 먼저 착륙하거나 포기하세요"

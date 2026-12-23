@@ -70,6 +70,9 @@ targets:
       - App/Shared/TodayModel+Calendar.swift
       - App/Shared/Flight/FlightModel.swift
       - App/Shared/TextDraft.swift
+      - App/Shared/Run/RoutineRun.swift
+      - App/Shared/Run/RunModel.swift
+      - App/Shared/TodayModel+Closing.swift
       - App/Shared/Flight/Sound/SoundSynth.swift
       - App/Shared/Flight/Sound/SoundChoice.swift
       - App/Shared/ItemForms.swift

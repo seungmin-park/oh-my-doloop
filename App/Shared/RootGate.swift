@@ -26,16 +26,18 @@ struct RootGate<Content: View>: View {
             guard result == nil else { return }
             result = Result {
                 let store = try AppStore.open()
-                let model = TodayModel(store: store)
+                let model = TodayModel(store: store, runDefaults: AppSettings.defaults)
                 model.onReload = { [weak model] in
                     ReminderScheduler.shared.reschedule(from: store)
                     if let model {
                         ReminderScheduler.shared.scheduleArrival(model.flights)
+                        ReminderScheduler.shared.scheduleRunStep(model.runs)
                         FlightSound.shared.follow(model.flights.active, progress: model.flights.progress)
                     }
                 }
                 ReminderScheduler.shared.reschedule(from: store)
                 ReminderScheduler.shared.scheduleArrival(model.flights)
+                ReminderScheduler.shared.scheduleRunStep(model.runs)
                 FlightSound.shared.follow(model.flights.active, progress: model.flights.progress)
                 return (model, SyncController(model: model))
             }

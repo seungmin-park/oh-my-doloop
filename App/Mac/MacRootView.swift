@@ -33,14 +33,18 @@ struct MacRootView: View {
         .tint(Theme.Colors.accent)
     }
 
-    /// 비행 화면은 상세 칸 없이 넓게 쓴다. 다른 곳은 3단이다.
+    /// 비행·실행·마감 화면은 상세 칸 없이 넓게 쓴다. 다른 곳은 3단이다.
     @ViewBuilder private var columns: some View {
-        if model.place == .flight {
+        if [.flight, .run, .closing].contains(model.place) {
             NavigationSplitView {
                 sidebar
                     .navigationSplitViewColumnWidth(Theme.Size.widthSidebar)
             } detail: {
-                FlightView(model: model.flights)
+                switch model.place {
+                case .run: RunView(model: model.runs)
+                case .closing: ClosingView(model: model, onDone: { model.show(place: .today) })
+                default: FlightView(model: model.flights)
+                }
             }
         } else {
             NavigationSplitView {
@@ -85,7 +89,7 @@ struct MacRootView: View {
 
     @ViewBuilder private var content: some View {
         if model.place == .today {
-            TodayView(model: model, onOpen: { model.selection = $0 }, onEdit: { editing = $0 })
+            TodayView(model: model, onOpen: { model.selection = $0 }, onEdit: { editing = $0 }, onGo: { model.show(place: $0) })
         } else if model.place == .calendar {
             CalendarView(model: model, onOpenTask: { model.selection = .task($0) })
         } else {
