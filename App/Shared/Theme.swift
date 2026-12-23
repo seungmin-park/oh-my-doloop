@@ -74,15 +74,37 @@ enum Theme {
         static let globeRoute = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
         static let globeCasing = Color(light: 0x25212A, dark: 0x201E24)
 
-        // 비행기 창밖. 창 둘레 벽, 창틀, 하늘, 구름
-        static let cabin = Color(light: 0xE7E4EA, dark: 0x1A181D)
-        static let windowFrame = Color(light: 0xD3CFD8, dark: 0x3A3740)
-        static let skyTop = Color(light: 0x5F9EC4, dark: 0x1A2C4A)
-        static let skyBottom = Color(light: 0xC9E3F0, dark: 0x4F5F84)
-        static let cloud = Color(light: 0xFFFFFF, lightOpacity: 0.86, dark: 0xD6DCEC, darkOpacity: 0.5)
-
         static let overlay = Color(light: 0x25212A, lightOpacity: 0.28, dark: 0x000000, darkOpacity: 0.52)
         static let shadow = Color(light: 0x25212A, lightOpacity: 0.16, dark: 0x000000, darkOpacity: 0.48)
+    }
+
+    // MARK: 하늘
+
+    /// 해 고도마다 정해 둔 하늘색. 순서는 `SkyRules.stops`와 같다: 한밤, 박명, 해 질 녘, 노을, 낮은 해, 한낮.
+    enum Sky {
+        struct Palette {
+            let zenith, mid, horizon, sun, cloudLit, cloudShade: UInt32
+        }
+
+        static let palettes = [
+            Palette(zenith: 0x0A1126, mid: 0x16233F, horizon: 0x33476F, sun: 0x000000, cloudLit: 0x5A6C99, cloudShade: 0x1C2742),
+            Palette(zenith: 0x0D1A3A, mid: 0x2A3F6E, horizon: 0xB4766E, sun: 0xE0683C, cloudLit: 0x6C6A8E, cloudShade: 0x1C2544),
+            Palette(zenith: 0x1E3566, mid: 0x6A6F9C, horizon: 0xF29A62, sun: 0xFF7A3A, cloudLit: 0xF0A08A, cloudShade: 0x3E4270),
+            Palette(zenith: 0x2F5B96, mid: 0x8FA3BE, horizon: 0xFBC98A, sun: 0xFFB060, cloudLit: 0xFFD6AE, cloudShade: 0x66698F),
+            Palette(zenith: 0x2C6BB4, mid: 0x78A9D6, horizon: 0xE6E4DA, sun: 0xFFE2B4, cloudLit: 0xFFF4E2, cloudShade: 0x8497B8),
+            Palette(zenith: 0x1C5BAE, mid: 0x5C9CDC, horizon: 0xCFE4F2, sun: 0xFFF8EC, cloudLit: 0xFFFFFF, cloudShade: 0x9DB4D2),
+        ]
+
+        /// 하늘 위 글자와 그 뒤에 까는 그늘.
+        static let ink = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
+        static let shade = Color(light: 0x0A0F1C, dark: 0x0A0F1C)
+        static let shadeTop = 0.55
+        static let shadeBottom = 0.6
+
+        // 탑승권 종이와 글자. 하늘 위에 놓이므로 다크에서도 종이색이다.
+        static let paper = Color(light: 0xF6F1E8, dark: 0xF6F1E8)
+        static let paperInk = Color(light: 0x21212E, dark: 0x21212E)
+        static let paperFaint = Color(light: 0x5F5D68, dark: 0x5F5D68)
     }
 
     // MARK: 글꼴
@@ -100,7 +122,7 @@ enum Theme {
 
     /// 글자 크기와 줄 높이.
     enum TextStyle {
-        case caption, body, rowTitle, popoverTitle, largeTitle, timer, screenTitle, stat, lcd, lcdLarge
+        case caption, body, rowTitle, popoverTitle, largeTitle, timer, screenTitle, stat, flight, skyTitle
 
         var size: CGFloat {
             switch self {
@@ -112,8 +134,8 @@ enum Theme {
             case .timer: Theme.pick(mac: 48, phone: 64)
             case .screenTitle: Theme.pick(mac: 20, phone: 22)
             case .stat: Theme.pick(mac: 28, phone: 34)
-            case .lcd: 28
-            case .lcdLarge: 44
+            case .flight: Theme.pick(mac: 88, phone: 104)
+            case .skyTitle: 44
             }
         }
 
@@ -127,8 +149,8 @@ enum Theme {
             case .timer: Theme.pick(mac: 56, phone: 72)
             case .screenTitle: 28
             case .stat: Theme.pick(mac: 36, phone: 42)
-            case .lcd: 32
-            case .lcdLarge: 48
+            case .flight: Theme.pick(mac: 96, phone: 112)
+            case .skyTitle: 52
             }
         }
 
@@ -140,8 +162,7 @@ enum Theme {
             case .rowTitle: .body
             case .popoverTitle: .headline
             case .largeTitle, .stat: .largeTitle
-            case .timer, .lcdLarge: .largeTitle
-            case .lcd: .title
+            case .timer, .flight, .skyTitle: .largeTitle
             case .screenTitle: .title2
             }
         }
@@ -151,14 +172,9 @@ enum Theme {
         .custom(weight.postScriptName, size: style.size, relativeTo: style.relative)
     }
 
-    /// 비행 화면의 LCD 글자(공항 코드와 숫자)만 쓴다. 한글은 없다.
-    static func lcd(_ style: TextStyle = .lcd) -> Font {
-        .custom("Doto-Medium", size: style.size, relativeTo: style.relative)
-    }
-
-    /// 앱 번들의 프리텐다드와 Doto를 등록한다. 앱이 켜질 때 한 번 부른다.
+    /// 앱 번들의 프리텐다드를 등록한다. 앱이 켜질 때 한 번 부른다.
     static func registerFonts() {
-        for (name, type) in [("Pretendard-Regular", "otf"), ("Pretendard-SemiBold", "otf"), ("Doto-Medium", "ttf")] {
+        for (name, type) in [("Pretendard-Regular", "otf"), ("Pretendard-SemiBold", "otf")] {
             guard let url = Bundle.main.url(forResource: name, withExtension: type) else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
@@ -231,13 +247,17 @@ enum Theme {
         static let widthPass: CGFloat = 320
         static let heightBarcode: CGFloat = 36
         static let hold: CGFloat = 56
+        /// 하늘 위 유리 버튼 안의 그림 자리.
+        static let toolIcon: CGFloat = Theme.pick(mac: 24, phone: 32)
+        /// 오늘과 착륙 화면 위쪽의 하늘.
+        static let heightSky: CGFloat = 350
+        static let heightSkyShort: CGFloat = 230
+        static let ticketNotch: CGFloat = 11
+        static let foil: CGFloat = 14
         static let plane: CGFloat = 28
-        static let window: CGFloat = 300
         static let focusRing: CGFloat = 240
         static let globe: CGFloat = 320
         static let heightCard: CGFloat = 200
-        static let widthWindowFrame: CGFloat = 18
-        static let cloud: CGFloat = 160
 
         // Mac 창 기본 크기(목업 기기 크기와 같다)
         static let macWindowWidth: CGFloat = 1120
@@ -251,6 +271,8 @@ enum Theme {
         static let control: CGFloat = Theme.pick(mac: 4, phone: 7)
         static let row: CGFloat = Theme.pick(mac: 6, phone: 12)
         static let raised: CGFloat = Theme.pick(mac: 10, phone: 18)
+        /// 하늘 위로 올라오는 판.
+        static let sheet: CGFloat = 30
         static let full: CGFloat = 999
     }
 
@@ -267,9 +289,8 @@ enum Theme {
     enum Motion {
         static let fast: Double = 0.12
         static let tear: Double = 0.6
-        static let hold: Double = 1.5
-        /// 구름 한 덩이가 창을 지나가는 시간.
-        static let cloud: Double = 48
+        /// 하늘만 남기고 버튼을 숨기기까지.
+        static let hideTools: Double = 8
     }
 }
 

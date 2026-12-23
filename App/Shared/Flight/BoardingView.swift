@@ -150,23 +150,24 @@ private struct LabelChip: View {
     }
 }
 
-/// 탑승권. 체크인하고 표를 뜯으면 이륙 화면으로 간다.
+/// 탑승권. 아래쪽을 끌어 뜯거나 버튼을 누르면 이륙 화면으로 간다.
 struct BoardingView: View {
     let model: FlightModel
-    @State private var checkedIn = false
     @State private var isTorn = false
+    @State private var pull: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
-            FlightHeader(title: "탑승권", subtitle: "체크인하고 표를 뜯으면 탑승합니다", onBack: { model.go(.seat) }) {
+            FlightHeader(title: "탑승권", subtitle: "표를 뜯으면 탑승합니다", onBack: { model.go(.seat) }) {
                 if FlightMetrics.actionOnTop { HStack { actions } }
             }
             ScrollView {
                 if let origin = model.origin, let destination = model.destination {
                     BoardingPass(
                         origin: origin, destination: destination.airport, minutes: destination.minutes, distanceKm: destination.distanceKm,
-                        seat: model.seat, choices: model.links.map(model.choice), color: model.color(of: model.links), isTorn: isTorn
+                        seat: model.seat, choices: model.links.map(model.choice), pull: isTorn ? Theme.Size.globe : pull, isTorn: isTorn,
+                        onPull: { if !isTorn { pull = $0 } }, onRelease: release
                     )
                     .padding(Theme.Space.s5)
                     .frame(maxWidth: .infinity)
@@ -174,30 +175,26 @@ struct BoardingView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .defaultScrollAnchor(.center)
-            .background(Theme.Colors.mapSea)
             if !FlightMetrics.actionOnTop {
                 VStack(spacing: Theme.Space.s2) { actions }
                     .padding(.horizontal, Theme.Space.s4)
                     .padding(.vertical, Theme.Space.s3)
             }
         }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: isTorn)
+        .modifier(SkyBackdrop(elevation: FlightSky.elevation(at: model.origin)))
         #if os(iOS)
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
     }
 
     @ViewBuilder private var actions: some View {
-        if checkedIn {
-            if FlightMetrics.actionOnTop { skip }
-            PrimaryButton(title: "표 뜯기") { tear() }
-            if !FlightMetrics.actionOnTop { skip }
-        } else {
-            PrimaryButton(title: "체크인") { checkedIn = true }
-        }
+        PrimaryButton(title: "표 뜯고 탑승", isOnSky: true) { tear() }
     }
 
-    private var skip: some View {
-        SecondaryButton(title: "바로 탑승") { model.go(.takeoff) }
+    /// 충분히 끌었으면 뜯기고, 아니면 제자리로 돌아간다.
+    private func release() {
+        if pull > Theme.Size.touch { tear() } else { withAnimation(.spring) { pull = 0 } }
     }
 
     private func tear() {
@@ -207,12 +204,37 @@ struct BoardingView: View {
             return
         }
         withAnimation(.easeIn(duration: Theme.Motion.tear)) { isTorn = true } completion: {
-            // 뜯는 동안 바로 탑승이나 뒤로를 눌렀으면 그대로 둔다.
+            // 뜯는 동안 뒤로를 눌렀으면 그대로 둔다.
             if model.stage == .pass { model.go(.takeoff) }
         }
     }
 }
 
+/// 하늘을 바탕에 깔고 그 위의 글자를 밝게 쓴다.
+struct SkyBackdrop: ViewModifier {
+    let elevation: Double
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(Theme.Sky.ink)
+            .background {
+                ZStack {
+                    SkyView(elevation: elevation, lift: -0.1)
+                    SkyShade(elevation: elevation)
+                }
+                .ignoresSafeArea()
+            }
+            .environment(\.colorScheme, .dark)
+            #if os(iOS)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .modifier(DarkScreen())
+            #else
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            #endif
+    }
+}
+
+/// 종이 표. 위쪽 몸통과 뜯는 조각이 구멍 줄에서 만난다.
 struct BoardingPass: View {
     let origin: Airport
     let destination: Airport
@@ -220,55 +242,124 @@ struct BoardingPass: View {
     let distanceKm: Double
     let seat: String?
     let choices: [FlightModel.Choice]
-    let color: Int?
+    /// 뜯는 조각이 내려온 거리.
+    var pull: CGFloat = 0
     var isTorn = false
+    var onPull: (CGFloat) -> Void = { _ in }
+    var onRelease: () -> Void = {}
+    @State private var tilt = Tilt()
 
     var body: some View {
         VStack(spacing: 0) {
+            main
+            stub
+                // 표 전체를 끌면 스크롤과 부딪치므로 뜯는 조각만 끌린다.
+                .gesture(DragGesture(coordinateSpace: .global).onChanged { onPull(max(0, $0.translation.height) * 0.5) }.onEnded { _ in onRelease() })
+                .rotationEffect(.degrees(pull / 14), anchor: .topLeading)
+                .offset(y: pull)
+                .opacity(isTorn ? 0 : 1)
+        }
+        .foregroundStyle(Theme.Sky.paperInk)
+        .frame(maxWidth: Theme.Size.widthPass)
+        .rotationEffect(.degrees(-1.5))
+        .onAppear { tilt.start() }
+        .onDisappear { tilt.stop() }
+    }
+
+    private var main: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle()
+                .fill(ShaderLibrary.passFoil(.boundingRect, .float2(tilt.value)))
+                .saturation(0.6)
+                .frame(height: Theme.Size.foil)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.Space.s5) {
-                HStack {
+                HStack(alignment: .firstTextBaseline) {
                     end(origin, .leading)
-                    Spacer()
-                    Image(systemName: "airplane")
-                        .font(.system(size: Theme.Icon.button))
-                        .foregroundStyle(Theme.Colors.label(color))
-                        .accessibilityLabel("에서")
-                    Spacer()
+                    Spacer(minLength: Theme.Space.s2)
                     end(destination, .trailing)
                 }
-                FactGrid(facts: [
-                    ("날짜", Date.now.formatted(.dateTime.month().day())), ("좌석", seat ?? "없음"),
-                    ("비행 시간", DurationText.text(minutes)), ("거리", FlightText.km(distanceKm)),
-                ])
-                LinkTags(choices: choices)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(origin.city)에서 \(destination.city)")
+                Grid(alignment: .leading, horizontalSpacing: Theme.Space.s5, verticalSpacing: Theme.Space.s3) {
+                    GridRow { fact("날짜", Date.now.formatted(.dateTime.month().day())); fact("비행 시간", DurationText.text(minutes)) }
+                    GridRow { fact("좌석", seat ?? "없음"); fact("거리", FlightText.km(distanceKm)) }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("이번 비행에서").font(Theme.font(.caption)).foregroundStyle(Theme.Sky.paperFaint)
+                    if choices.isEmpty {
+                        Text("한 가지에 집중하기").font(Theme.font(.rowTitle, .semibold))
+                    }
+                    ForEach(choices) { Text($0.title).font(Theme.font(.rowTitle, .semibold)).lineLimit(1) }
+                }
             }
             .padding(Theme.Space.s5)
-            .background(Theme.Colors.bgRaised, in: UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.raised, topTrailingRadius: Theme.Radius.raised))
-            Barcode(seed: origin.code + destination.code + (seat ?? ""))
-                .frame(height: Theme.Size.heightBarcode)
-                .padding(.horizontal, Theme.Space.s5)
-                .padding(.vertical, Theme.Space.s4)
-                .background(Theme.Colors.bgRaised, in: UnevenRoundedRectangle(bottomLeadingRadius: Theme.Radius.raised, bottomTrailingRadius: Theme.Radius.raised))
-                .overlay(alignment: .top) {
-                    DashedLine()
-                        .stroke(Theme.Colors.borderStrong, style: StrokeStyle(lineWidth: Theme.Line.focusRing, dash: [Theme.Space.s2, Theme.Space.s1]))
-                        .frame(height: Theme.Line.focusRing)
-                }
-                .rotationEffect(.degrees(isTorn ? 9 : 0), anchor: .topLeading)
-                .offset(y: isTorn ? Theme.Size.hold : 0)
-                .opacity(isTorn ? 0 : 1)
-                .accessibilityHidden(true)
+            .padding(.bottom, Theme.Space.s2)
         }
-        .frame(maxWidth: Theme.Size.widthPass)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(Paper(edge: .bottom))
+    }
+
+    private var stub: some View {
+        HStack(alignment: .bottom) {
+            CodeBlock(seed: origin.code + destination.code + (seat ?? ""))
+                .frame(maxWidth: Theme.Size.widthPass / 2)
+                .frame(height: Theme.Size.heightBarcode)
+            Spacer()
+            Text(seat ?? "").font(Theme.font(.largeTitle, .semibold))
+        }
+        .padding(Theme.Space.s5)
+        .modifier(Paper(edge: .top))
+        .accessibilityHidden(true)
     }
 
     private func end(_ airport: Airport, _ alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 0) {
-            Text(airport.code).font(Theme.lcd(.lcdLarge))
-            Text(airport.city).foregroundStyle(Theme.Colors.textSecondary)
+            Text(airport.code).font(Theme.font(.skyTitle, .semibold)).lineLimit(1).minimumScaleFactor(0.5)
+            Text(airport.city).font(Theme.font(.body)).foregroundStyle(Theme.Sky.paperFaint)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(airport.city)
+    }
+
+    private func fact(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(name).font(Theme.font(.caption)).foregroundStyle(Theme.Sky.paperFaint)
+            Text(value).font(Theme.font(.popoverTitle, .semibold)).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 종이 결과 그림자. `edge` 쪽이 구멍 줄로 잘린다.
+private struct Paper: ViewModifier {
+    let edge: VerticalEdge
+
+    func body(content: Content) -> some View {
+        content
+            .background(Theme.Sky.paper)
+            .colorEffect(ShaderLibrary.passPaper(.float2(-0.45, -0.9)))
+            .clipShape(TicketPart(edge: edge))
+            .shadow(color: Theme.Sky.shade.opacity(Theme.Sky.shadeTop), radius: Theme.Shadow.raisedRadius, y: Theme.Shadow.raisedY * 2)
+    }
+}
+
+/// 표의 한쪽. 뜯는 변에는 양 끝의 반원 홈과 작은 반원 구멍이 난다.
+private struct TicketPart: Shape {
+    let edge: VerticalEdge
+
+    func path(in rect: CGRect) -> Path {
+        let r = Theme.Radius.raised, notch = Theme.Size.ticketNotch, hole = Theme.Line.focusRing * 0.8
+        let y = edge == .bottom ? rect.maxY : rect.minY
+        let body = edge == .bottom
+            ? Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(topLeading: r, topTrailing: r), style: .continuous)
+            : Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(bottomLeading: r, bottomTrailing: r), style: .continuous)
+        var holes = Path()
+        for x in [rect.minX, rect.maxX] { holes.addEllipse(in: CGRect(x: x - notch, y: y - notch, width: notch * 2, height: notch * 2)) }
+        var x = rect.minX + notch * 2
+        while x < rect.maxX - notch * 1.6 {
+            holes.addEllipse(in: CGRect(x: x - hole, y: y - hole, width: hole * 2, height: hole * 2))
+            x += Theme.Space.s2
+        }
+        return body.subtracting(holes)
     }
 }
 
@@ -295,35 +386,25 @@ struct LinkTags: View {
     }
 }
 
-private struct DashedLine: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        }
-    }
-}
-
-/// 글자에서 막대 굵기를 정하는 장식용 막대 무늬.
-private struct Barcode: View {
+/// 글자에서 정한 네모 칸 무늬. 장식이고 읽을 수 있는 값은 없다.
+private struct CodeBlock: View {
     let seed: String
 
     var body: some View {
         Canvas { context, size in
-            let codes = seed.unicodeScalars.map { Int($0.value) }
-            guard !codes.isEmpty else { return }
-            let unit = size.width / 200
-            var x = 0.0
-            var index = 0
-            while x < size.width {
-                let width = Double(1 + codes[index % codes.count] * (index + 3) % 4) * unit
-                if index.isMultiple(of: 2) {
-                    context.fill(Path(CGRect(x: x, y: 0, width: min(width, size.width - x), height: size.height)), with: .color(Theme.Colors.textPrimary))
+            let (columns, rows) = (72, 11)
+            let cell = CGSize(width: size.width / CGFloat(columns), height: size.height / CGFloat(rows))
+            var state = seed.unicodeScalars.reduce(UInt64(7)) { $0 &* 31 &+ UInt64($1.value) }
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                    guard column < 3 || column > columns - 4 || (state >> 40) & 1 == 1 else { continue }
+                    let box = CGRect(x: CGFloat(column) * cell.width, y: CGFloat(row) * cell.height, width: cell.width + 0.2, height: cell.height + 0.2)
+                    context.fill(Path(box), with: .color(Theme.Sky.paperInk))
                 }
-                x += width
-                index += 1
             }
         }
+        .accessibilityHidden(true)
     }
 }
 
@@ -332,28 +413,27 @@ struct TakeoffView: View {
 
     var body: some View {
         VStack(spacing: Theme.Space.s3) {
-            Image(systemName: "airplane.departure")
-                .font(.system(size: Theme.Size.hold))
-                .foregroundStyle(Theme.Colors.accent)
-                .accessibilityHidden(true)
+            Spacer()
             Text("\(Josa.euro(model.destination?.airport.city ?? "")) 떠날 준비가 됐습니다")
                 .font(Theme.font(.largeTitle, .semibold))
                 .accessibilityAddTraits(.isHeader)
             Text("\(DurationText.text(model.destination?.minutes ?? 0)) 동안 \(model.links.isEmpty ? "한 가지에만" : "‘\(model.summary(of: model.links))’에만") 집중하세요.")
-                .foregroundStyle(Theme.Colors.textSecondary)
+                .font(Theme.font(.rowTitle, .semibold))
+            Spacer()
             VStack(spacing: Theme.Space.s2) {
-                PrimaryButton(title: "이륙") {
+                PrimaryButton(title: "이륙", isOnSky: true) {
                     ReminderScheduler.shared.requestPermission(then: model.store, flights: model)
                     model.takeOff()
                     if let flight = model.active, let progress = model.progress { FlightSound.shared.takeOff(flight, progress: progress) }
                 }
                 SecondaryButton(title: "탑승권으로 돌아가기") { model.go(.pass) }
             }
-            .frame(maxWidth: Theme.Size.widthDetail)
-            .padding(.top, Theme.Space.s3)
+            .frame(maxWidth: Theme.Size.widthPass)
         }
         .multilineTextAlignment(.center)
         .padding(Theme.Space.s5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(SkyBackdrop(elevation: FlightSky.elevation(at: model.origin)))
         #if os(iOS)
         .toolbarVisibility(.hidden, for: .tabBar, .navigationBar)
         #endif

@@ -148,7 +148,7 @@ struct MileageCardsView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
-                Text(Int(model.mileage.totalKm.rounded()).formatted()).font(Theme.lcd(.lcdLarge))
+                Text(Int(model.mileage.totalKm.rounded()).formatted()).font(Theme.font(.stat, .semibold))
                 Text("km")
             }
             .accessibilityElement(children: .combine)

@@ -111,6 +111,8 @@ enum FlightMetrics {
 struct PrimaryButton: View {
     let title: String
     var isDefault = true
+    /// 하늘 위에서는 강조색 대신 흰 버튼을 쓴다.
+    var isOnSky = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
@@ -119,12 +121,12 @@ struct PrimaryButton: View {
             Text(title)
                 .font(Theme.font(.body, .semibold))
                 .lineLimit(1)
-                .foregroundStyle(isEnabled ? Theme.Colors.onAccent : Theme.Colors.textTertiary)
+                .foregroundStyle(!isEnabled ? Theme.Colors.textTertiary : isOnSky ? Theme.Sky.paperInk : Theme.Colors.onAccent)
                 .frame(maxWidth: FlightMetrics.actionOnTop ? nil : .infinity, minHeight: Theme.Size.buttonLabel)
         }
         .buttonStyle(.glassProminent)
         .controlSize(.large)
-        .tint(Theme.Colors.accent)
+        .tint(isOnSky ? Theme.Sky.ink : Theme.Colors.accent)
         .keyboardShortcut(isDefault ? .defaultAction : nil)
     }
 }
@@ -247,7 +249,7 @@ struct AirportRow: View {
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
             Text(airport.code)
-                .font(Theme.lcd())
+                .font(Theme.font(.popoverTitle, .semibold))
                 .fixedSize()
                 .frame(minWidth: Theme.Size.widthTimeRuler, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {

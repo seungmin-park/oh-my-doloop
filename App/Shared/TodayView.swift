@@ -21,6 +21,7 @@ struct TodayView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
+                if isCompact { TodaySky(model: model) }
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     OverdueSection(model: model, onOpen: onOpen, onEdit: onEdit, isCompact: isCompact)
@@ -29,8 +30,12 @@ struct TodayView: View {
                     later
                 }
                 .padding(.horizontal, isCompact ? Theme.Space.s4 : Theme.Space.s5)
-                .padding(.vertical, Theme.Space.s4)
+                .padding(.vertical, isCompact ? Theme.Space.s5 : Theme.Space.s4)
+                // 판이 하늘 위로 올라와 겹친다.
+                .background(Theme.Colors.bgPane, in: UnevenRoundedRectangle(topLeadingRadius: isCompact ? Theme.Radius.sheet : 0, topTrailingRadius: isCompact ? Theme.Radius.sheet : 0))
+                .padding(.top, isCompact ? -Theme.Radius.sheet : 0)
             }
+            .ignoresSafeArea(edges: isCompact ? .top : [])
             if !isCompact {
                 QuickAddField { model.add($0) }
                     .padding(.horizontal, Theme.Space.s5)

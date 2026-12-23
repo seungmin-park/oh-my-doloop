@@ -310,6 +310,15 @@ struct TaskPlacesTests {
         #expect(model.place == .run)
         follow { $0.todayPath = [] }
         #expect(model.place == .today)
+
+        // 보고 있던 목록이 지워지면 목록 첫 화면으로 돌아온다.
+        follow { $0.tab = .lists; $0.listPath = [.list(list.id)] }
+        navigation.follow(model.place)
+        #expect(navigation.listPath == [.list(list.id)])
+        model.deleteList(list.id)
+        navigation.follow(model.place)
+        #expect(navigation.listPath.isEmpty)
+        #expect(navigation.place == model.place)
     }
 
     @Test("태그 화면에서 더한 일에는 그 태그가 붙고, 지운 일은 휴지통에 보인다")

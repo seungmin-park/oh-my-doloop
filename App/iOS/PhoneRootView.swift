@@ -27,6 +27,7 @@ struct PhoneRootView: View {
             }
         }
         .onChange(of: navigation.place) { _, now in if model.place != now { model.show(place: now) } }
+        .onChange(of: model.place) { _, now in navigation.follow(now) }
         .overlay(alignment: .top) { toast }
         .sheet(item: $editing) { id in
             if let value = model.formValue(for: id) {
