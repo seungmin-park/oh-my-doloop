@@ -166,9 +166,9 @@ struct BoardingView: View {
                 if let origin = model.origin, let destination = model.destination {
                     BoardingPass(
                         origin: origin, destination: destination.airport, minutes: destination.minutes, distanceKm: destination.distanceKm,
-                        seat: model.seat, choices: model.links.map(model.choice), pull: isTorn ? Theme.Size.globe : pull, isTorn: isTorn
+                        seat: model.seat, choices: model.links.map(model.choice), pull: isTorn ? Theme.Size.globe : pull, isTorn: isTorn,
+                        onPull: { if !isTorn { pull = $0 } }, onRelease: release
                     )
-                    .gesture(tearing)
                     .padding(Theme.Space.s5)
                     .frame(maxWidth: .infinity)
                 }
@@ -192,13 +192,9 @@ struct BoardingView: View {
         PrimaryButton(title: "표 뜯고 탑승", isOnSky: true) { tear() }
     }
 
-    /// 아래로 끌면 따라 내려오고, 충분히 끌면 뜯긴다.
-    private var tearing: some Gesture {
-        DragGesture()
-            .onChanged { drag in if !isTorn { pull = max(0, drag.translation.height) * 0.5 } }
-            .onEnded { _ in
-                if pull > Theme.Size.touch { tear() } else { withAnimation(.spring) { pull = 0 } }
-            }
+    /// 충분히 끌었으면 뜯기고, 아니면 제자리로 돌아간다.
+    private func release() {
+        if pull > Theme.Size.touch { tear() } else { withAnimation(.spring) { pull = 0 } }
     }
 
     private func tear() {
@@ -249,12 +245,16 @@ struct BoardingPass: View {
     /// 뜯는 조각이 내려온 거리.
     var pull: CGFloat = 0
     var isTorn = false
+    var onPull: (CGFloat) -> Void = { _ in }
+    var onRelease: () -> Void = {}
     @State private var tilt = Tilt()
 
     var body: some View {
         VStack(spacing: 0) {
             main
             stub
+                // 표 전체를 끌면 스크롤과 부딪치므로 뜯는 조각만 끌린다.
+                .gesture(DragGesture(coordinateSpace: .global).onChanged { onPull(max(0, $0.translation.height) * 0.5) }.onEnded { _ in onRelease() })
                 .rotationEffect(.degrees(pull / 14), anchor: .topLeading)
                 .offset(y: pull)
                 .opacity(isTorn ? 0 : 1)

@@ -60,8 +60,10 @@ public enum SkyRules {
     }
 
     /// 위치를 묻지 않고 짐작한 이 기기의 자리. 기기 지역의 공항 가운데 시간대가 맞는 곳의 평균이고, 없으면 시간대의 가운데 경도를 쓴다.
-    public static func homePlace(region: String?, hoursFromGMT: Double, airports: [Airport]) -> (latitude: Double, longitude: Double) {
-        let here = airports.filter { $0.country == region && abs($0.longitude / 15 - hoursFromGMT) < 1.5 }
+    public static func homePlace(region: String?, timeZone: TimeZone, at date: Date, airports: [Airport]) -> (latitude: Double, longitude: Double) {
+        // 서머타임은 해의 자리와 상관없으므로 뺀다.
+        let hoursFromGMT = (Double(timeZone.secondsFromGMT(for: date)) - timeZone.daylightSavingTimeOffset(for: date)) / 3_600
+        let here = airports.filter { $0.country == region && abs($0.longitude / 15 - hoursFromGMT) < 2 }
         guard !here.isEmpty else { return (37, hoursFromGMT * 15) }
         return (here.map(\.latitude).reduce(0, +) / Double(here.count), here.map(\.longitude).reduce(0, +) / Double(here.count))
     }

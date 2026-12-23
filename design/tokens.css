@@ -85,7 +85,52 @@
   --color-globe-route: light-dark(#FFFFFF, #FFFFFF);
   --color-globe-casing: light-dark(#25212A, #201E24);
 
-  /* 비행기 창밖. 창 둘레 벽, 창틀, 하늘, 구름 */
+  /* 하늘. 해 고도마다 위, 가운데, 지평선, 해, 구름 밝은 쪽, 구름 그늘. 해 고도는 SkyRules.stops */
+  --sky-night-zenith: #0A1126;
+  --sky-night-mid: #16233F;
+  --sky-night-horizon: #33476F;
+  --sky-night-sun: #000000;
+  --sky-night-cloud-lit: #5A6C99;
+  --sky-night-cloud-shade: #1C2742;
+  --sky-twilight-zenith: #0D1A3A;
+  --sky-twilight-mid: #2A3F6E;
+  --sky-twilight-horizon: #B4766E;
+  --sky-twilight-sun: #E0683C;
+  --sky-twilight-cloud-lit: #6C6A8E;
+  --sky-twilight-cloud-shade: #1C2544;
+  --sky-dusk-zenith: #1E3566;
+  --sky-dusk-mid: #6A6F9C;
+  --sky-dusk-horizon: #F29A62;
+  --sky-dusk-sun: #FF7A3A;
+  --sky-dusk-cloud-lit: #F0A08A;
+  --sky-dusk-cloud-shade: #3E4270;
+  --sky-sunset-zenith: #2F5B96;
+  --sky-sunset-mid: #8FA3BE;
+  --sky-sunset-horizon: #FBC98A;
+  --sky-sunset-sun: #FFB060;
+  --sky-sunset-cloud-lit: #FFD6AE;
+  --sky-sunset-cloud-shade: #66698F;
+  --sky-low-zenith: #2C6BB4;
+  --sky-low-mid: #78A9D6;
+  --sky-low-horizon: #E6E4DA;
+  --sky-low-sun: #FFE2B4;
+  --sky-low-cloud-lit: #FFF4E2;
+  --sky-low-cloud-shade: #8497B8;
+  --sky-day-zenith: #1C5BAE;
+  --sky-day-mid: #5C9CDC;
+  --sky-day-horizon: #CFE4F2;
+  --sky-day-sun: #FFF8EC;
+  --sky-day-cloud-lit: #FFFFFF;
+  --sky-day-cloud-shade: #9DB4D2;
+  --sky-ink: #FFFFFF;
+  --sky-shade: #0A0F1C;
+  --sky-shade-top: 0.55;
+  --sky-shade-bottom: 0.6;
+  --sky-paper: #F6F1E8;
+  --sky-paper-ink: #21212E;
+  --sky-paper-faint: #5F5D68;
+
+  /* 스케치에만 쓴다. 창 둘레 벽, 창틀, 하늘, 구름 */
   --color-cabin: light-dark(#E7E4EA, #1A181D);
   --color-window-frame: light-dark(#D3CFD8, #3A3740);
   --color-sky-top: light-dark(#5F9EC4, #1A2C4A);
@@ -119,6 +164,11 @@
   --line-height-screen-title: 28px;
   --font-size-stat: 28px;
   --line-height-stat: 36px;
+  --font-size-flight: 88px;
+  --line-height-flight: 96px;
+  --font-size-sky-title: 44px;
+  --line-height-sky-title: 52px;
+  /* 스케치에만 쓴다 */
   --font-size-lcd: 28px;
   --line-height-lcd: 32px;
   --font-size-lcd-large: 44px;
@@ -192,6 +242,14 @@
   --size-seat: 36px;
   --width-pass: 320px;
   --height-barcode: 36px;
+  --height-sky: 350px;
+  --height-sky-short: 230px;
+  --size-tool-icon: 24px;
+  --size-ticket-notch: 11px;
+  --size-foil: 14px;
+  --size-button-label: 18px;
+  --height-sheet-add: 140px;
+  /* 스케치에만 쓴다 */
   --size-window: 300px;
   --width-window-frame: 18px;
   --size-globe: 320px;
@@ -217,6 +275,7 @@
   --radius-control: 4px;
   --radius-row: 6px;
   --radius-raised: 10px;
+  --radius-sheet: 30px;
   --radius-full: 999px;
 
   /* 선 두께와 그림자 */
@@ -227,6 +286,8 @@
   /* 움직임 */
   --motion-fast: 120ms;
   --motion-tear: 600ms;
+  --motion-hide-tools: 8s;
+  /* 스케치에만 쓴다 */
   --motion-hold: 1500ms;
   --motion-cloud: 48s;
 }

@@ -55,14 +55,19 @@ struct SkyTests {
     }
 
     @Test("위치를 묻지 않고 지역과 시간대로 자리를 짐작한다")
-    func home() {
+    func home() throws {
         let airports = AirportDirectory.shared.airports
-        let korea = SkyRules.homePlace(region: "KR", hoursFromGMT: 9, airports: airports)
+        func place(_ region: String?, _ zone: String, _ day: String) throws -> (latitude: Double, longitude: Double) {
+            SkyRules.homePlace(region: region, timeZone: try #require(TimeZone(identifier: zone)), at: try date(day), airports: airports)
+        }
+        let korea = try place("KR", "Asia/Seoul", "2026-12-23T00:00:00Z")
         #expect((34...38).contains(korea.latitude))
         #expect((126...129).contains(korea.longitude))
-        let west = SkyRules.homePlace(region: "US", hoursFromGMT: -8, airports: airports)
-        #expect((-135 ... -105).contains(west.longitude))
-        let nowhere = SkyRules.homePlace(region: nil, hoursFromGMT: 9, airports: airports)
-        #expect(nowhere.longitude == 135)
+        #expect((-135 ... -105).contains(try place("US", "America/Los_Angeles", "2026-12-23T00:00:00Z").longitude))
+        #expect(try place(nil, "Asia/Seoul", "2026-12-23T00:00:00Z").longitude == 135)
+        // 서머타임이 있어도 같은 자리다.
+        let winter = try place("ES", "Europe/Madrid", "2026-12-23T00:00:00Z"), summer = try place("ES", "Europe/Madrid", "2026-07-01T00:00:00Z")
+        #expect(winter == summer)
+        #expect((-10...5).contains(summer.longitude))
     }
 }

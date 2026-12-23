@@ -129,7 +129,11 @@ struct InFlightView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #endif
         // 하늘만 남도록 버튼은 잠시 뒤 숨는다. 누르면 다시 나온다.
-        .task(id: [showsTools, viewing == .window, progress.phase == .flying, showingSettings || showingSound]) {
+        .task(id: [showsTools, canHideTools]) {
+            guard canHideTools else {
+                showsTools = true
+                return
+            }
             guard showsTools else { return }
             try? await Task.sleep(for: .seconds(Theme.Motion.hideTools))
             if !Task.isCancelled { withAnimation { showsTools = false } }
@@ -146,9 +150,11 @@ struct InFlightView: View {
     }
 
     /// 지도를 보거나, 멈췄거나, 손쉬운 사용으로 조작할 때는 버튼을 숨기지 않는다.
-    private var isShowingTools: Bool {
-        showsTools || viewing != .window || showingSettings || showingSound || voiceOver || switchControl || flight.progress(at: now).phase != .flying
+    private var canHideTools: Bool {
+        viewing == .window && !showingSettings && !showingSound && !voiceOver && !switchControl && flight.progress(at: now).phase == .flying
     }
+
+    private var isShowingTools: Bool { showsTools || !canHideTools }
 
     private func readout(_ progress: FlightProgress) -> some View {
         let left = max(0, flight.distanceKm - progress.flownKm)

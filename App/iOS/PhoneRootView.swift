@@ -27,8 +27,7 @@ struct PhoneRootView: View {
             }
         }
         .onChange(of: navigation.place) { _, now in if model.place != now { model.show(place: now) } }
-        // 보고 있던 목록이 다른 기기에서 지워지면 모델이 수집함으로 옮기므로 목록 첫 화면으로 돌아온다.
-        .onChange(of: model.place) { _, now in if navigation.tab == .lists, now != navigation.place { navigation.listPath = [] } }
+        .onChange(of: model.place) { _, now in navigation.follow(now) }
         .overlay(alignment: .top) { toast }
         .sheet(item: $editing) { id in
             if let value = model.formValue(for: id) {

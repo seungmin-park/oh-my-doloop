@@ -19,4 +19,9 @@ struct PhoneNavigation: Equatable {
         case .lists: listPath.last ?? .inbox
         }
     }
+
+    /// 보고 있던 목록이 다른 기기에서 지워지면 모델이 수집함으로 옮긴다. 그때는 목록 첫 화면으로 돌아온다.
+    mutating func follow(_ modelPlace: Place) {
+        if tab == .lists, modelPlace != place { listPath = [] }
+    }
 }
