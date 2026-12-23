@@ -1,0 +1,218 @@
+/* 비행 화면 부품. 색과 크기는 tokens.css의 값만 쓴다. */
+.lcd { font-family: var(--font-family-lcd); font-size: var(--font-size-lcd); font-weight: var(--font-weight-medium); line-height: var(--line-height-lcd); font-variant-numeric: tabular-nums; }
+.lcd--large { font-size: var(--font-size-lcd-large); line-height: var(--line-height-lcd-large); }
+.flight-root { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.flight-root > * { height: 100%; }
+.device--mac.device--flight { grid-template-columns: var(--width-sidebar) minmax(0, 1fr); }
+.device--mac.device--flight.has-detail { grid-template-columns: var(--width-sidebar) minmax(0, 1fr) var(--width-pass); }
+.device--mac.device--flight:not(.has-detail) > .mac-detail { display: none; }
+/* 탑승을 시작하면 탭을 숨기고 화면을 다 쓴다. */
+.device--phone[data-stage]:not([data-stage="booking"]) { grid-template-rows: minmax(0, 1fr); }
+.device--phone[data-stage]:not([data-stage="booking"]) .tabbar { display: none; }
+.flight-root .segmented { display: inline-grid; grid-auto-columns: 1fr; grid-auto-flow: column; }
+.btn--danger { color: var(--color-status-missed); }
+.panel-end { justify-self: start; padding: 0; }
+.flight-root :is(button, .btn):active:not(:disabled) { opacity: 0.6; }
+.device--phone .tool, .device--phone .inflight__top > .btn { min-width: var(--size-touch); height: var(--size-touch); }
+/* 분할 버튼은 보이는 크기를 두고 누르는 영역만 44로 넓힌다. */
+.device--phone .segmented button { position: relative; }
+.device--phone .segmented button::after { position: absolute; inset: calc((var(--size-chip) - var(--size-touch)) / 2) 0; content: ""; }
+.device--phone.is-landscape { width: var(--mock-phone-height); height: var(--mock-phone-width); }
+.mock-tools__group { display: contents; }
+
+.flight-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.flight-head__text { flex: 1; min-width: 0; }
+.flight-head p { margin: 0; }
+.flight-head h1:focus { outline: none; }
+.flight-back { display: grid; flex: none; place-items: center; width: var(--size-touch); height: var(--size-touch); margin: calc(var(--space-2) * -1); border-radius: var(--radius-row); color: var(--color-text-secondary); }
+.flight-foot { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); }
+.flight-root .btn--bar { height: var(--size-touch); }
+.btn--center { display: grid; place-items: center; text-decoration: none; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
+.facts dt { color: var(--color-text-tertiary); font-size: var(--font-size-caption); line-height: var(--line-height-caption); }
+.facts dd { margin: 0; font-size: var(--font-size-row-title); font-weight: var(--font-weight-medium); }
+.flight-tags { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; }
+.flight-tag { display: flex; align-items: center; gap: var(--space-2); }
+.flight-tag::before { width: var(--size-now-dot); height: var(--size-now-dot); border-radius: var(--radius-full); background: var(--label, var(--color-border-strong)); content: ""; }
+
+/* 지도 */
+.map { display: block; width: 100%; height: 100%; background: var(--color-map-sea); }
+.map__land { fill: var(--color-map-land); stroke: var(--color-map-coast); stroke-width: 0.7; }
+.map__radius { fill: var(--color-accent); fill-opacity: 0.08; stroke: var(--color-accent); stroke-width: 1.2; }
+.map__route { fill: none; stroke: var(--color-text-tertiary); stroke-dasharray: 3 5; stroke-linecap: round; stroke-width: 1.8; }
+.map__flown { fill: none; stroke: var(--label); stroke-linecap: round; stroke-width: 3; }
+.map__pin { fill: var(--color-text-tertiary); }
+.map__hit { fill: transparent; }
+.map__pin[data-dest] { cursor: pointer; }
+.map__pin.is-picked { fill: var(--color-accent); }
+.map__pin text { fill: var(--color-text-primary); stroke: var(--color-map-sea); stroke-width: 3; paint-order: stroke; font-size: var(--font-size-body); font-weight: var(--font-weight-medium); text-anchor: middle; }
+.map__plane { fill: var(--color-text-primary); stroke: var(--color-bg-raised); stroke-width: 1; }
+.map--satellite { background: var(--color-globe-sea); }
+.map--satellite .map__land { fill: var(--color-globe-land); stroke: none; }
+
+/* 탑승 준비 */
+.booking { display: grid; grid-template-rows: auto var(--height-flight-map) minmax(0, 1fr) auto; }
+.booking__map { min-height: 0; }
+.booking__panel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-height: 0; padding: var(--space-3) var(--space-4) 0; }
+.booking__pick { display: grid; flex: 1; grid-template-columns: var(--width-time-ruler) minmax(0, 1fr); gap: var(--space-4); width: 100%; min-height: 0; }
+.booking__search { display: grid; flex: 1; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-2); width: 100%; min-height: 0; }
+.booking__search > div { overflow: auto; }
+.ruler { display: grid; grid-auto-rows: var(--size-wheel-row); align-content: center; overflow: hidden; border-right: var(--border-width) solid var(--color-border); cursor: ns-resize; }
+.ruler__tick { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
+.ruler__tick::after { width: var(--space-2); height: var(--border-width); background: var(--color-border-strong); content: ""; }
+.ruler__tick.is-now { color: var(--color-text-primary); font-size: var(--font-size-popover-title); font-weight: var(--font-weight-medium); }
+.ruler__tick.is-now::after { width: var(--space-4); height: var(--width-spine); background: var(--color-accent); }
+.dest-list { width: 100%; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.dest { display: grid; grid-template-columns: var(--width-time-ruler) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--row-list-two-line); padding: 0 var(--space-2); border-radius: var(--radius-row); text-align: left; }
+.dest .row__title, .dest .row__context { display: block; }
+.dest[aria-pressed="true"] { background: var(--color-accent-soft); }
+.draw { display: grid; flex: 1; align-content: start; justify-items: center; gap: var(--space-4); width: 100%; }
+.stepper-line { display: flex; align-items: center; gap: var(--space-3); }
+.device--mac .booking { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) calc(var(--width-pass) + var(--width-time-ruler)); }
+.device--mac .booking > .flight-foot { grid-area: 1 / 2; }
+.device--mac .seating, .device--mac .boarding { grid-template-columns: minmax(0, 1fr); }
+.device--mac .seating > .flight-foot, .device--mac .boarding > .flight-foot { grid-area: 1 / 1; justify-self: end; }
+.device--mac .seating > .flight-head, .device--mac .boarding > .flight-head { grid-area: 1 / 1; }
+.device--mac .flight-foot { display: flex; flex-direction: row-reverse; align-items: center; }
+.device--mac .flight-foot .btn--bar { min-width: var(--width-popover); height: var(--size-chip); }
+
+/* 좌석 */
+.seating { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.seating__plane { display: grid; justify-items: center; overflow: auto; padding: var(--space-3); background: var(--color-map-sea); }
+.plane-body { display: grid; align-content: start; justify-items: center; gap: var(--space-2); height: max-content; padding: calc(var(--size-seat) * 2) var(--space-5) var(--size-seat); border-radius: var(--radius-full) var(--radius-full) var(--radius-raised) var(--radius-raised); background: var(--color-bg-raised); }
+.seat-row { display: grid; grid-template-columns: repeat(5, var(--size-seat)); align-items: center; gap: var(--space-2); text-align: center; }
+.seat-row--head, .seat-row__n { color: var(--color-text-tertiary); font-size: var(--font-size-caption); }
+.seat { position: relative; width: var(--size-seat); height: var(--size-seat); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-raised) var(--radius-raised) var(--radius-control) var(--radius-control); }
+.seat::after { position: absolute; inset: calc(var(--space-1) * -1); content: ""; }
+.seat.is-picked { border-color: var(--label); background: var(--label); color: var(--color-on-status); font-weight: var(--font-weight-medium); }
+.seating__items { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
+.device--mac .seating__items { padding-bottom: var(--space-4); }
+.seating__items p { margin: 0; }
+.chip--label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.chip--label::before { width: var(--size-now-dot); height: var(--size-now-dot); border-radius: var(--radius-full); background: var(--label); content: ""; }
+.chip--label[aria-pressed="true"] { border-color: var(--label); }
+
+/* 탑승권 */
+.boarding { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.boarding__body { display: grid; place-items: center; overflow: auto; background: var(--color-map-sea); }
+.pass { width: var(--width-pass); max-width: 100%; }
+.pass__main, .pass__stub { background: var(--color-bg-raised); }
+.pass__main { display: grid; gap: var(--space-5); padding: var(--space-5); border-radius: var(--radius-raised) var(--radius-raised) 0 0; }
+.pass__stub { padding: var(--space-4) var(--space-5); border-top: var(--width-spine) dashed var(--color-border-strong); border-radius: 0 0 var(--radius-raised) var(--radius-raised); transform-origin: 0 0; transition: transform var(--motion-tear) ease-in, opacity var(--motion-tear) ease-in; }
+.pass.is-torn .pass__stub { opacity: 0; transform: translateY(var(--size-hold)) rotate(9deg); }
+.pass__route { display: flex; align-items: center; justify-content: space-between; }
+.pass__airport { display: grid; color: var(--color-text-secondary); }
+.pass__airport .lcd { color: var(--color-text-primary); }
+.pass__airport--to { text-align: right; }
+.pass__plane { width: var(--size-plane); fill: var(--label, var(--color-accent)); }
+.pass__barcode { display: block; width: 100%; height: var(--height-barcode); fill: var(--color-text-primary); }
+.takeoff, .landing { display: grid; align-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-5); text-align: center; }
+.takeoff h1:focus, .landing h1:focus { outline: none; }
+.takeoff p, .landing p { margin: 0; }
+.takeoff .btn, .landing .btn--primary { height: var(--size-touch); }
+.takeoff__plane { width: var(--size-hold); fill: var(--color-accent); }
+
+/* 비행 중 */
+.inflight { position: relative; }
+.sky-map, .cabin { position: absolute; inset: 0; }
+.inflight__top { position: absolute; inset: var(--space-3) var(--space-3) auto; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.inflight__top > .btn, .inflight__tools, .inflight__top .segmented { border-radius: var(--radius-row); background: var(--color-bg-raised); box-shadow: var(--shadow-raised); }
+.inflight__top > .btn, .tool { height: calc(var(--size-chip) + var(--space-2)); }
+.inflight__top > .btn { gap: var(--space-1); }
+.inflight__tools { display: flex; }
+.tool { display: grid; place-items: center; width: calc(var(--size-chip) + var(--space-2)); }
+.inflight__board { position: absolute; right: var(--space-3); bottom: var(--space-3); left: var(--space-3); display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-raised); background: var(--color-bg-raised); box-shadow: var(--shadow-raised); }
+/* Mac은 창 아래가 화면 밖으로 나가기 쉬워 비행 정보와 주 버튼을 위쪽에 둔다. */
+.device--mac .inflight__board { top: calc(var(--size-hold) + var(--space-2)); bottom: auto; }
+.device--mac .inflight__board, .is-landscape .inflight__board { right: auto; width: var(--mock-phone-width); }
+.board__place, .board__numbers, .board__actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0; }
+.board__place > :last-child { overflow: hidden; color: var(--color-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.board__numbers { align-items: flex-end; gap: var(--space-2); }
+.board__numbers .lcd { white-space: nowrap; }
+.board__unit { font-family: var(--font-family); font-size: var(--font-size-body); font-weight: var(--font-weight-regular); }
+.board__numbers > div { display: grid; }
+.board__numbers > div > span { color: var(--color-text-tertiary); font-size: var(--font-size-caption); }
+.board__numbers > div:last-child { text-align: right; }
+.board__bar { height: var(--space-1); overflow: hidden; border-radius: var(--radius-full); background: var(--color-border); }
+.board__bar span { display: block; height: 100%; background: var(--label); }
+.board__actions > * { flex: 1; }
+.board__actions .btn { height: var(--size-touch); }
+.hold { position: relative; height: var(--size-touch); overflow: hidden; border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-row); touch-action: none; user-select: none; }
+.hold__fill { position: absolute; inset: 0; background: var(--color-status-missed); transform: scaleX(0); transform-origin: 0 0; }
+.hold.is-holding .hold__fill { transform: scaleX(1); transition: transform var(--motion-hold) linear; }
+.hold__text { position: relative; color: var(--color-status-missed); }
+.hold.is-holding .hold__text { color: var(--color-text-primary); }
+.flight-panel { position: absolute; top: calc(var(--size-hold) + var(--space-2)); right: var(--space-3); z-index: 2; display: grid; gap: var(--space-3); width: var(--width-pass); max-width: calc(100% - var(--space-3) * 2); max-height: calc(100% - var(--size-hold) - var(--space-5)); padding: var(--space-4); overflow: auto; border-radius: var(--radius-raised); background: var(--color-bg-raised); box-shadow: var(--shadow-raised); }
+.panel-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.panel-stack { display: grid; gap: var(--space-2); justify-items: start; }
+.volume { accent-color: var(--color-accent); }
+.sound-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.sound { min-height: var(--size-touch); padding: var(--space-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-row); }
+.sound[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); font-weight: var(--font-weight-medium); }
+
+/* 창밖. 벽 안에 창틀을 두고 풍경은 창 모양으로 자른다. */
+.cabin { display: grid; place-items: center; padding-bottom: calc(var(--size-hold) * 3); background: var(--color-cabin); }
+.porthole { width: var(--size-window); height: calc(var(--size-window) * 1.4); padding: var(--width-window-frame); border-radius: calc(var(--size-window) * 0.46); background: var(--color-window-frame); box-shadow: inset 0 0 var(--space-3) var(--color-shadow); }
+.porthole__view { position: relative; height: 100%; overflow: hidden; border-radius: calc(var(--size-window) * 0.4); background: linear-gradient(var(--color-sky-top), var(--color-sky-bottom)); }
+.device--mac .cabin { padding: 0 0 0 var(--mock-phone-width); }
+.is-landscape .cabin { justify-items: end; padding: var(--size-hold) var(--size-hold) 0 0; }
+.is-landscape .porthole { height: calc(var(--size-window) * 0.95); }
+.cloud { position: absolute; top: calc(38% + var(--i) * 9%); left: 100%; width: calc(var(--size-cloud) * (1 + var(--i) * 0.18)); height: calc(var(--size-cloud) * 0.24); border-radius: var(--radius-full); background: var(--color-cloud); filter: blur(var(--space-2)); animation: drift calc(var(--motion-cloud) / (1 + var(--i) * 0.35)) linear infinite; animation-delay: calc(var(--motion-cloud) * var(--i) * -0.23); }
+.cloud::before, .cloud::after { position: absolute; bottom: 20%; border-radius: var(--radius-full); background: var(--color-cloud); content: ""; }
+.cloud::before { left: 16%; width: 36%; aspect-ratio: 1; }
+.cloud::after { left: 42%; width: 44%; aspect-ratio: 1.2; }
+@keyframes drift { to { transform: translateX(calc(var(--size-window) * -2.2)); } }
+
+/* 착륙 */
+.landing .facts { grid-template-columns: repeat(3, auto); gap: var(--space-5); }
+.landing__items { min-width: var(--width-popover); margin: 0; padding: 0; list-style: none; text-align: left; }
+.landing__actions { display: grid; gap: var(--space-2); width: var(--width-pass); max-width: 100%; margin-top: var(--space-4); }
+.landing__extend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
+.landing__extend > span { width: 100%; }
+
+/* 비행 기록 */
+.log-page { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.device--mac .log-page { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+.device--mac .log-tabs { align-self: center; padding: 0 var(--space-4); }
+.device--mac .log-body { grid-column: 1 / -1; padding-top: var(--space-2); }
+.log-tabs { padding: 0 var(--space-4) var(--space-3); }
+.log-body { overflow: auto; padding: 0 var(--space-4) var(--space-4); }
+.log-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.tickets, .airports { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.ticket { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-raised); background: var(--color-bg-raised); text-align: left; }
+.ticket[aria-pressed="true"] { border-color: var(--color-accent); }
+.ticket__main { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); }
+.ticket__route { display: flex; align-items: center; gap: var(--space-2); }
+.ticket__plane { width: var(--icon-sidebar); fill: var(--label); }
+.ticket__stub { display: grid; align-content: center; min-width: calc(var(--width-time-ruler) + var(--space-5)); padding: var(--space-2) var(--space-4); border-left: var(--border-width) dashed var(--color-border-strong); color: var(--color-text-secondary); font-size: var(--font-size-caption); line-height: var(--line-height-caption); }
+.result { font-weight: var(--font-weight-medium); }
+.result--done { color: var(--color-status-done); }
+.result--abandoned { color: var(--color-status-missed); }
+.log-detail { display: grid; gap: var(--space-4); }
+.flight-note { display: grid; gap: var(--space-1); }
+.flight-note > span { color: var(--color-text-tertiary); font-size: var(--font-size-caption); }
+.log-detail__map, .log-map { height: calc(var(--height-flight-map) * 0.66); overflow: hidden; border-radius: var(--radius-raised); }
+.log-map { height: var(--height-flight-map); }
+.log-sheet { position: absolute; inset: 0; padding: var(--size-hold) var(--space-4) var(--space-4); overflow: auto; background: var(--color-bg-pane); }
+.log-sheet__close { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; }
+.airport-row { display: grid; grid-template-columns: var(--width-time-ruler) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: var(--row-list-two-line); }
+.airport-row .row__title, .airport-row .row__context { display: block; }
+.globe-page { display: grid; justify-items: center; gap: var(--space-5); }
+.device--mac .globe-page { grid-template-columns: minmax(0, 1fr) var(--width-detail); align-items: center; min-height: 100%; }
+.device--mac .globe-stage { width: min(100%, calc(var(--size-globe) * 1.6)); }
+.globe-stage { width: var(--size-globe); max-width: 100%; border-radius: var(--radius-full); cursor: grab; touch-action: none; }
+.globe { display: block; width: 100%; }
+.globe__sea { fill: var(--color-globe-sea); }
+.globe__land { fill: var(--color-globe-land); }
+.globe__route { fill: none; stroke: var(--color-globe-route); stroke-linecap: round; stroke-width: 1.8; }
+/* 색 항로는 바탕색 테두리를 둘러 육지·바다와 떼어 놓는다. */
+.globe__casing { fill: none; stroke: var(--color-bg-raised); stroke-linecap: round; stroke-linejoin: round; stroke-width: 5; }
+.globe--mono .globe__sea { fill: var(--color-globe-mono-sea); }
+.globe--mono .globe__land { fill: var(--color-globe-mono-land); }
+.globe--mono .globe__route { stroke: var(--color-text-primary); }
+.globe-side { display: grid; gap: var(--space-4); width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .cloud { animation-play-state: paused; }
+  .pass__stub { transition: none; }
+}

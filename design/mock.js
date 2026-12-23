@@ -17,7 +17,9 @@ const MOCK_ICONS = `
   <symbol id="i-left" viewBox="0 0 16 16"><path d="m10 3-5 5 5 5"/></symbol>
   <symbol id="i-right" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
   <symbol id="i-moon" viewBox="0 0 20 20"><path d="M16 12.2A6.5 6.5 0 0 1 7.8 4a6.5 6.5 0 1 0 8.2 8.2z"/></symbol>
-  <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>`;
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+  <symbol id="i-flight" viewBox="0 0 20 20"><path d="m2.5 11 15-7.5-5 13-3-5zM9.5 11.5l8-8"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 20 20"><path d="M3 8v4h3l4 3.5v-11L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15 5a7 7 0 0 1 0 10"/></symbol>`;
 
 document.body.insertAdjacentHTML(
   "afterbegin",
@@ -130,13 +132,25 @@ const mockIcon = (id, cls = "") => `<svg class="icon ${cls}"><use href="#i-${id}
 
 const MAC_TODAY = "today.html?device=mac";
 
+// 비행 중에 다른 화면으로 나가도 돌아갈 길을 보여 준다. 상태는 flight-run.js가 저장한다.
+function currentFlight() {
+  if (MOCK_EMBED) return null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("doloop-flight") ?? "null");
+    return ["flight", "landing"].includes(saved?.stage) && !saved.result ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 function renderMacSidebar(active) {
   const link = (id, href, iconId, label, count = "") => `<a class="side-item ${id === active ? "is-active" : ""}" href="${href}" ${id === active ? 'aria-current="page"' : ""}>${mockIcon(iconId, "icon--sidebar")}<span class="side-item__label">${label}</span><span class="side-item__count" ${id === "today" ? "data-open-count" : ""}>${count}</span></a>`;
   const open = MOCK_ITEMS.filter((i) => isOnToday(i) && i.state === "empty").length;
   document.querySelector("[data-mac-sidebar]").innerHTML = `
     ${link("today", MAC_TODAY, "today", "오늘", open)}
     ${link("calendar", "mac-calendar.html", "calendar", "캘린더")}
-    ${link("focus", "mac-focus.html", "focus", "집중")}
+    ${link("focus", "mac-focus.html", "focus", "루틴 실행")}
+    ${link("flight", "mac-flight.html", "flight", "비행", currentFlight() ? "비행 중" : "")}
     ${link("stats", "mac-stats.html", "stats", "통계")}
     <h2 class="side-title">목록</h2>
     ${link("inbox", "mac-command.html#add", "inbox", "수집함", 3)}

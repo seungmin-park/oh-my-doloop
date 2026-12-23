@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oh-my-doloop iPhone 비행</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="flight.css">
+</head>
+<body>
+<script src="mock.js"></script>
+<script src="phone.js"></script>
+<p class="sr-only" role="status" data-live></p>
+<div class="mock-tools">
+  <div class="segmented" role="group" aria-label="테마">
+    <button data-theme-set="light">라이트</button>
+    <button data-theme-set="dark">다크</button>
+  </div>
+  <div class="mock-tools__group" data-flight-tools></div>
+</div>
+<main class="mock-page">
+  <section class="device device--phone device--flight" aria-label="iPhone 비행">
+    <div class="flight-root" data-flight></div>
+    <nav class="tabbar" aria-label="화면" data-phone-tabs></nav>
+  </section>
+</main>
+<script src="flight-land.js"></script>
+<script src="flight.js"></script>
+<script src="flight-run.js"></script>
+<script>
+initPhone("flight");
+startFlight();
+</script>
+</body>
+</html>
