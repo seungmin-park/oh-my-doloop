@@ -10,7 +10,11 @@ struct BookingView: View {
         VStack(spacing: 0) {
             if let origin = model.origin {
                 FlightHeader(title: origin.city == origin.name ? origin.city : "\(origin.city) \(origin.name)", subtitle: "지금 있는 공항") {
-                    if FlightMetrics.actionOnTop { next }
+                    Button("비행 기록") { model.openLog() }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.Colors.accent)
+                        .frame(minHeight: FlightMetrics.target)
+                    if FlightMetrics.actionOnTop { next.padding(.leading, Theme.Space.s3) }
                 }
                 GeometryReader { box in
                     // 기기가 아니라 남은 폭으로 정한다.

@@ -61,6 +61,13 @@ enum Theme {
 
         static let mapSea = Color(light: 0xDCE8EE, dark: 0x18262E)
 
+        // 비행기 창밖. 창 둘레 벽, 창틀, 하늘, 구름
+        static let cabin = Color(light: 0xE7E4EA, dark: 0x1A181D)
+        static let windowFrame = Color(light: 0xD3CFD8, dark: 0x3A3740)
+        static let skyTop = Color(light: 0x5F9EC4, dark: 0x1A2C4A)
+        static let skyBottom = Color(light: 0xC9E3F0, dark: 0x4F5F84)
+        static let cloud = Color(light: 0xFFFFFF, lightOpacity: 0.86, dark: 0xD6DCEC, darkOpacity: 0.5)
+
         static let overlay = Color(light: 0x25212A, lightOpacity: 0.28, dark: 0x000000, darkOpacity: 0.52)
         static let shadow = Color(light: 0x25212A, lightOpacity: 0.16, dark: 0x000000, darkOpacity: 0.48)
     }
@@ -208,6 +215,9 @@ enum Theme {
         static let heightBarcode: CGFloat = 36
         static let hold: CGFloat = 56
         static let plane: CGFloat = 28
+        static let window: CGFloat = 300
+        static let widthWindowFrame: CGFloat = 18
+        static let cloud: CGFloat = 160
 
         // Mac 창 기본 크기(목업 기기 크기와 같다)
         static let macWindowWidth: CGFloat = 1120
@@ -238,6 +248,8 @@ enum Theme {
         static let fast: Double = 0.12
         static let tear: Double = 0.6
         static let hold: Double = 1.5
+        /// 구름 한 덩이가 창을 지나가는 시간.
+        static let cloud: Double = 48
     }
 }
 

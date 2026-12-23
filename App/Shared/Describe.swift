@@ -85,4 +85,9 @@ enum DayText {
     static func short(_ day: LogicalDay) -> String {
         "\(day.month)월 \(day.day)일"
     }
+
+    /// 오래 쌓이는 기록의 날짜. 올해가 아니면 연도를 붙인다.
+    static func dated(_ day: LogicalDay, now: LogicalDay = LogicalDay(date: .now, timeZone: .current)) -> String {
+        day.year == now.year ? short(day) : "\(day.year)년 \(short(day))"
+    }
 }

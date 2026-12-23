@@ -56,6 +56,37 @@ final class FlightModel {
     /// 방금 착륙하면서 기록하지 못한 연결. 비행 중에 지웠거나 그날 할 일이 아니게 됐다.
     private(set) var missed: [FlightLink] = []
 
+    // 비행 기록
+    /// 비행 기록 화면을 보고 있는가. 진행 중 비행이 있으면 비행이 먼저 보인다.
+    private(set) var showingLog = false
+    /// 끝난 비행. 최근 이륙부터다.
+    private(set) var log: [Flight] = []
+    private(set) var visits: [AirportVisit] = []
+    var logFilter: LogFilter = .all
+    var logOldestFirst = false
+
+    enum LogFilter: CaseIterable, Hashable {
+        case all, done, skipped, abandoned
+
+        var title: String {
+            switch self {
+            case .all: "모두"
+            case .done: "달성"
+            case .skipped: "건너뜀"
+            case .abandoned: "포기"
+            }
+        }
+
+        func matches(_ phase: FlightProgress.Phase) -> Bool {
+            switch self {
+            case .all: true
+            case .done: phase == .landed(.done)
+            case .skipped: phase == .landed(.skipped)
+            case .abandoned: phase == .abandoned
+            }
+        }
+    }
+
     init(today: TodayModel, airports: AirportDirectory = .shared) {
         self.today = today
         self.airports = airports
@@ -72,6 +103,7 @@ final class FlightModel {
         if let code = try today.store.currentAirport(), let airport = airports.airport(code), airport != origin {
             depart(from: airport)
         }
+        if showingLog { try loadLog() }
         // 그 사이 지웠거나 끝낸 항목은 연결에서 뺀다.
         if active == nil, today.isToday {
             let open = Set(choices.map(\.link))
@@ -80,7 +112,7 @@ final class FlightModel {
     }
 
     /// 좌석을 고르는 중부터 이륙 직전까지.
-    var isPreparing: Bool { active == nil && finished == nil && stage != .booking }
+    var isPreparing: Bool { active == nil && finished == nil && !showingLog && stage != .booking }
 
     func city(_ code: String) -> String { airports.airport(code)?.city ?? code }
 
@@ -194,6 +226,38 @@ final class FlightModel {
         return choice(first).title + (links.count > 1 ? " 외 \(links.count - 1)개" : "")
     }
 
+    // MARK: 비행 기록
+
+    /// 고르던 좌석과 연결은 그대로 둔다.
+    func openLog() {
+        finished = nil
+        missed = []
+        showingLog = true
+        do { try loadLog() } catch { today.errorMessage = TodayModel.message(for: error) }
+    }
+
+    func closeLog() {
+        showingLog = false
+    }
+
+    private func loadLog() throws {
+        log = try today.store.flightLog()
+        visits = try today.store.airportVisits()
+    }
+
+    /// 걸러 내고 정렬한 비행 기록.
+    var shownLog: [Flight] {
+        let now = today.currentTime()
+        let matching = log.filter { logFilter.matches($0.progress(at: now).phase) }
+        return logOldestFirst ? matching.reversed() : matching
+    }
+
+    /// 메모를 고친다. 바뀌지 않았으면 저장하지 않는다.
+    func saveNote(_ note: String, for id: String) {
+        guard let flight = log.first(where: { $0.id == id }), flight.note != note else { return }
+        change { try today.store.updateFlightNote(id: id, note) }
+    }
+
     // MARK: 단계
 
     func go(_ new: Stage) {
@@ -211,6 +275,7 @@ final class FlightModel {
 
     /// 결과 화면을 닫고 다음 비행을 준비한다.
     func prepareNext() {
+        showingLog = false
         finished = nil
         missed = []
         resetPlan()

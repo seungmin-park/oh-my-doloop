@@ -135,6 +135,34 @@ extension DoloopStore {
         }
     }
 
+    /// 착륙한 공항들. 가장 최근에 착륙한 곳부터다. 포기한 비행은 떠난 것으로 치지 않는다.
+    public func airportVisits() throws -> [AirportVisit] {
+        let now = clock()
+        let flights = try dbQueue.read { db in try Self.fetchFlights(db) }
+        // 지금 나는 중이면 마지막 공항에는 그 비행이 이륙할 때까지만 머물렀다.
+        let leaving = flights.last { !$0.progress(at: now).isFinished }?.takeoffAt ?? now
+        let landed = flights
+            .compactMap { flight in flight.landingOrder.map { (order: $0, flight: flight) } }
+            .sorted { ($0.order, $0.flight.id) < ($1.order, $1.flight.id) }
+            .map(\.flight)
+        var visits: [String: AirportVisit] = [:]
+        var recent: [String] = []
+        for (index, flight) in landed.enumerated() {
+            let arrived = flight.progress(at: now).endedAt ?? flight.takeoffAt
+            let left = index + 1 < landed.count ? landed[index + 1].takeoffAt : leaving
+            let known = visits[flight.destination]
+            visits[flight.destination] = AirportVisit(
+                code: flight.destination,
+                firstDay: known.map { min($0.firstDay, flight.day) } ?? flight.day,
+                count: (known?.count ?? 0) + 1,
+                staySeconds: (known?.staySeconds ?? 0) + max(0, left.timeIntervalSince(arrived))
+            )
+            recent.removeAll { $0 == flight.destination }
+            recent.append(flight.destination)
+        }
+        return recent.reversed().compactMap { visits[$0] }
+    }
+
     /// 지금 있는 공항 코드. 비행한 적이 없으면 `nil`이고, 첫 출발지는 사용자가 고른다.
     /// 공항 목록이 바뀌어 목록에 없는 코드일 수도 있다. 그때도 출발지를 새로 고른다.
     public func currentAirport() throws -> String? {
