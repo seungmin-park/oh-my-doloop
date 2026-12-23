@@ -30,7 +30,7 @@ extension TodayModel {
                 place = .inbox
                 placeTasks = try store.openTasks(inList: nil)
             }
-        case .completed, .trash, .calendar, .flight, .run, .closing:
+        case .completed, .trash, .calendar, .flight, .run, .closing, .stats:
             placeTasks = []
         }
         doneTodayIDs = Set(try store.tasks(on: today).filter(\.isCompleted).map(\.task.id))
@@ -59,6 +59,7 @@ extension TodayModel {
         case .flight: "비행"
         case .run: "루틴 실행"
         case .closing: "하루 마감"
+        case .stats: "통계"
         }
     }
 

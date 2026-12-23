@@ -261,6 +261,10 @@ enum Theme {
         static let globe: CGFloat = 320
         static let heightCard: CGFloat = 200
 
+        // 통계
+        static let heightChart: CGFloat = 160
+        static let heightCabinWindow: CGFloat = 32
+
         // Mac 창 기본 크기(목업 기기 크기와 같다)
         static let macWindowWidth: CGFloat = 1120
         static let macWindowHeight: CGFloat = 760

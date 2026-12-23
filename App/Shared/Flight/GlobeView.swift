@@ -107,17 +107,7 @@ struct GlobeView: View {
             }
             toggle("목록·묶음 색으로 칠하기", $isTinted)
             if isTinted {
-                FlowLayout(spacing: Theme.Space.s3) {
-                    ForEach(model.routeLegend, id: \.self) { entry in
-                        HStack(spacing: Theme.Space.s2) {
-                            Circle()
-                                .fill(Theme.Colors.label(entry.color))
-                                .frame(width: Theme.Size.nowDot, height: Theme.Size.nowDot)
-                                .accessibilityHidden(true)
-                            Text(entry.name)
-                        }
-                    }
-                }
+                RouteLegend(entries: model.routeLegend)
             }
             toggle("항로를 지표에 붙이기", $isFlat)
         }
@@ -129,6 +119,25 @@ struct GlobeView: View {
             Text(title)
             Spacer()
             Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch)
+        }
+    }
+}
+
+/// 항로 색이 어느 목록·묶음인지 알려 주는 줄.
+struct RouteLegend: View {
+    let entries: [FlightModel.RouteLegendEntry]
+
+    var body: some View {
+        FlowLayout(spacing: Theme.Space.s3) {
+            ForEach(entries, id: \.self) { entry in
+                HStack(spacing: Theme.Space.s2) {
+                    Circle()
+                        .fill(Theme.Colors.label(entry.color))
+                        .frame(width: Theme.Size.nowDot, height: Theme.Size.nowDot)
+                        .accessibilityHidden(true)
+                    Text(entry.name)
+                }
+            }
         }
     }
 }
