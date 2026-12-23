@@ -163,6 +163,8 @@ struct FlightTests {
             try store.landFlight(id: id, .done)
         }
         try fly("GMP", "CJU", "2026-11-23 10:00", "2026-11-23 11:00")
+        // 첫 출발지는 도착한 적이 없어도 한 번 들른 곳이다.
+        #expect(try store.airportVisits().last == AirportVisit(code: "GMP", firstDay: day("2026-11-23"), count: 1, staySeconds: 0))
         // 포기한 비행은 떠난 것이 아니다.
         clock.set("2026-11-23 12:00")
         let given = try store.takeOff(FlightPlan(origin: "CJU", destination: "GMP")).id
@@ -173,7 +175,7 @@ struct FlightTests {
         clock.set("2026-11-25 11:49")
         let list = try store.airportVisits()
         #expect(list.map(\.code) == ["CJU", "GMP"])
-        #expect(list[0].count == 2)
+        #expect(list.map(\.count) == [2, 2])
         #expect(list[0].firstDay == day("2026-11-23"))
         // 10:49에 닿아 다음 날 10:49에 떠났고, 두 번째는 10:49부터 지금까지 한 시간이다.
         #expect(list[0].staySeconds == 25 * 3_600)

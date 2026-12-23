@@ -288,7 +288,7 @@ private struct AirportVisitsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.s3) {
                 if model.visits.isEmpty {
-                    Text("아직 도착한 공항이 없습니다. 착륙하면 여기에 쌓입니다.").foregroundStyle(Theme.Colors.textSecondary)
+                    Text("아직 방문한 공항이 없습니다. 착륙하면 여기에 쌓입니다.").foregroundStyle(Theme.Colors.textSecondary)
                 } else {
                     Map(initialPosition: position, interactionModes: [.pan, .zoom]) {
                         ForEach(model.visits) { visit in
@@ -337,6 +337,7 @@ private struct AirportVisitsView: View {
 
     /// 하루가 넘으면 날과 시간으로 줄인다.
     private static func stay(_ seconds: Double) -> String {
+        if seconds < 60 { return "0분" }
         let hours = Int(seconds / 3_600)
         guard hours >= 24 else { return FlightText.duration(seconds) }
         return hours % 24 == 0 ? "\(hours / 24)일" : "\(hours / 24)일 \(hours % 24)시간"

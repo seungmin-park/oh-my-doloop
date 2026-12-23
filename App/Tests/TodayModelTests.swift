@@ -679,7 +679,7 @@ struct FlightModelTests {
         #expect(flights.showingLog)
         #expect(flights.finished == nil)
         #expect(flights.log.count == 2)
-        #expect(flights.visits.map(\.code) == ["CJU"])
+        #expect(flights.visits.map(\.code) == ["CJU", "GMP"])
         flights.logOldestFirst = true
         #expect(flights.shownLog.first?.progress(at: clock.now).phase == .abandoned)
         flights.logFilter = .done

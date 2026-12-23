@@ -135,7 +135,7 @@ extension DoloopStore {
         }
     }
 
-    /// 착륙한 공항들. 가장 최근에 착륙한 곳부터다. 포기한 비행은 떠난 것으로 치지 않는다.
+    /// 방문한 공항들. 가장 최근에 들른 곳부터다. 첫 출발지도 넣고, 포기한 비행은 떠난 것으로 치지 않는다.
     public func airportVisits() throws -> [AirportVisit] {
         let now = clock()
         let flights = try dbQueue.read { db in try Self.fetchFlights(db) }
@@ -147,18 +147,25 @@ extension DoloopStore {
             .map(\.flight)
         var visits: [String: AirportVisit] = [:]
         var recent: [String] = []
+        func visit(_ code: String, on day: LogicalDay, staying seconds: Double) {
+            let known = visits[code]
+            visits[code] = AirportVisit(
+                code: code,
+                firstDay: known.map { min($0.firstDay, day) } ?? day,
+                count: (known?.count ?? 0) + 1,
+                staySeconds: (known?.staySeconds ?? 0) + max(0, seconds)
+            )
+            recent.removeAll { $0 == code }
+            recent.append(code)
+        }
         for (index, flight) in landed.enumerated() {
+            // 첫 출발지처럼 비행으로 도착하지 않은 곳도 들른 것으로 친다. 언제부터 있었는지 모르므로 머문 시간은 0이다.
+            if index == 0 || landed[index - 1].destination != flight.origin {
+                visit(flight.origin, on: flight.day, staying: 0)
+            }
             let arrived = flight.progress(at: now).endedAt ?? flight.takeoffAt
             let left = index + 1 < landed.count ? landed[index + 1].takeoffAt : leaving
-            let known = visits[flight.destination]
-            visits[flight.destination] = AirportVisit(
-                code: flight.destination,
-                firstDay: known.map { min($0.firstDay, flight.day) } ?? flight.day,
-                count: (known?.count ?? 0) + 1,
-                staySeconds: (known?.staySeconds ?? 0) + max(0, left.timeIntervalSince(arrived))
-            )
-            recent.removeAll { $0 == flight.destination }
-            recent.append(flight.destination)
+            visit(flight.destination, on: flight.day, staying: left.timeIntervalSince(arrived))
         }
         return recent.reversed().compactMap { visits[$0] }
     }

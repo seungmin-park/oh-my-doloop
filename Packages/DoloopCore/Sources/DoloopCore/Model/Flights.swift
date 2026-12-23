@@ -186,10 +186,10 @@ extension Flight {
     }
 }
 
-/// 착륙한 적이 있는 공항.
+/// 방문한 공항: 착륙한 곳과 첫 출발지.
 public struct AirportVisit: Hashable, Identifiable, Sendable {
     public let code: String
-    /// 처음 착륙한 비행의 날.
+    /// 처음 들른 날.
     public let firstDay: LogicalDay
     public let count: Int
     /// 착륙한 뒤 다음 비행으로 떠나기까지의 시간을 모두 더한 값. 지금 머무는 곳은 지금까지 센다.
