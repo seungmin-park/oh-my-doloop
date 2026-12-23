@@ -10,10 +10,23 @@ struct InFlightView: View {
     let model: FlightModel
     let flight: Flight
     @State private var now = Date()
-    @State private var followsPlane = false
+    @State private var viewing = Viewing.route
     @State private var showingSettings = false
     @State private var confirmingAbandon = false
     @AppStorage("flight.awake") private var awake = AwakeMode.auto
+    @AppStorage("flight.scenery") private var scenery = Scenery.cloud
+
+    private enum Viewing: CaseIterable {
+        case window, route, map
+
+        var title: String {
+            switch self {
+            case .window: "창밖"
+            case .route: "항로"
+            case .map: "지도"
+            }
+        }
+    }
 
     var body: some View {
         let progress = flight.progress(at: now)
@@ -36,28 +49,33 @@ struct InFlightView: View {
     }
 
     private func flying(_ progress: FlightProgress) -> some View {
-        FlightMap(flight: flight, airports: model.airports, progress: progress, color: model.color(of: flight.links), followsPlane: followsPlane)
-            .ignoresSafeArea(edges: .bottom)
-            .overlay(alignment: .top) { controls }
-            .overlay(alignment: FlightMetrics.actionOnTop ? .topLeading : .bottom) {
-                board(progress)
-                    .frame(maxWidth: Theme.Size.widthPass + Theme.Size.widthTimeRuler)
-                    .padding(Theme.Space.s3)
-                    .padding(.top, FlightMetrics.actionOnTop ? FlightMetrics.target + Theme.Space.s4 : 0)
+        Group {
+            if viewing == .window {
+                CabinView(flight: flight, airports: model.airports, progress: progress, scenery: scenery)
+            } else {
+                FlightMap(flight: flight, airports: model.airports, progress: progress, color: model.color(of: flight.links), followsPlane: viewing == .map)
             }
-            .confirmationDialog("비행을 포기할까요?", isPresented: $confirmingAbandon, titleVisibility: .visible) {
-                Button("포기", role: .destructive) { model.abandon() }
-                Button("계속 비행", role: .cancel) {}
-            } message: {
-                Text("지금 있는 공항은 \(model.city(flight.origin)) 그대로입니다.")
-            }
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .overlay(alignment: .top) { controls }
+        .overlay(alignment: FlightMetrics.actionOnTop ? .topLeading : .bottom) {
+            board(progress)
+                .frame(maxWidth: Theme.Size.widthPass + Theme.Size.widthTimeRuler)
+                .padding(Theme.Space.s3)
+                .padding(.top, FlightMetrics.actionOnTop ? FlightMetrics.target + Theme.Space.s4 : 0)
+        }
+        .confirmationDialog("비행을 포기할까요?", isPresented: $confirmingAbandon, titleVisibility: .visible) {
+            Button("포기", role: .destructive) { model.abandon() }
+            Button("계속 비행", role: .cancel) {}
+        } message: {
+            Text("지금 있는 공항은 \(model.city(flight.origin)) 그대로입니다.")
+        }
     }
 
     private var controls: some View {
         HStack {
-            Picker("보기", selection: $followsPlane) {
-                Text("항로").tag(false)
-                Text("지도").tag(true)
+            Picker("보기", selection: $viewing) {
+                ForEach(Viewing.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -89,6 +107,12 @@ struct InFlightView: View {
             Text("자동은 저전력 모드에서 화면을 끕니다.")
                 .font(Theme.font(.caption))
                 .foregroundStyle(Theme.Colors.textSecondary)
+            Text("창밖 풍경").font(Theme.font(.body, .medium))
+            Picker("창밖 풍경", selection: $scenery) {
+                ForEach(Scenery.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
             Button("비행 포기", role: .destructive) {
                 showingSettings = false
                 confirmingAbandon = true

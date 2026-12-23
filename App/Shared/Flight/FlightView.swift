@@ -12,6 +12,8 @@ struct FlightView: View {
                     .id(flight.id)
             } else if let flight = model.finished {
                 FlightResultView(model: model, flight: flight)
+            } else if model.showingLog {
+                FlightLogView(model: model)
             } else if model.origin == nil {
                 OriginPicker(model: model)
             } else {

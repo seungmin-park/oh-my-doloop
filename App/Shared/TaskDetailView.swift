@@ -8,8 +8,8 @@ struct TaskDetailView: View {
     let taskID: String
     var onClose: (() -> Void)?
 
-    @State private var title = ""
-    @State private var note = ""
+    @State private var title = TextDraft("")
+    @State private var note = TextDraft("")
     @State private var newChecklist = ""
     @State private var newSubtask = ""
     @State private var newTag = ""
@@ -45,6 +45,9 @@ struct TaskDetailView: View {
             .foregroundStyle(Theme.Colors.textPrimary)
             .onAppear { load(detail.task) }
             .onChange(of: taskID) { _, _ in if let task = model.tasks[taskID] { load(task) } }
+            // 고치지 않은 칸은 다른 기기에서 고친 값을 따른다.
+            .onChange(of: detail.task.title) { _, new in title.update(saved: new) }
+            .onChange(of: detail.task.note) { _, new in note.update(saved: new) }
             .onChange(of: focus) { previous, _ in commit(previous) }
             .onDisappear { commit(.title); commit(.note) }
         } else {
@@ -61,7 +64,7 @@ struct TaskDetailView: View {
             Button { model.toggleTask(taskID) } label: { CheckMark(isDone: detail.isDone) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(detail.isDone ? "완료됨, 되돌리기" : "완료")
-            TextField("", text: $title, prompt: Text("이름"), axis: .vertical)
+            TextField("", text: $title.text, prompt: Text("이름"), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(Theme.font(.popoverTitle, .medium))
                 .focused($focus, equals: .title)
@@ -161,7 +164,7 @@ struct TaskDetailView: View {
     }
 
     private var noteField: some View {
-        TextField("", text: $note, prompt: Text("메모"), axis: .vertical)
+        TextField("", text: $note.text, prompt: Text("메모"), axis: .vertical)
             .textFieldStyle(.plain)
             .lineLimit(3...12)
             .focused($focus, equals: .note)
@@ -245,18 +248,19 @@ struct TaskDetailView: View {
     // MARK: 저장
 
     private func load(_ task: DoloopTask) {
-        title = task.title
-        note = task.note
+        title = TextDraft(task.title)
+        note = TextDraft(task.note)
     }
 
     private func commit(_ field: Field?) {
         guard let task = model.tasks[taskID] else { return }
         switch field {
         case .title:
-            let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            if cleaned.isEmpty { title = task.title } else if cleaned != task.title { model.update(task: taskID, TaskPatch(title: cleaned)) }
+            guard let text = title.commit() else { return }
+            let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if cleaned.isEmpty { title = TextDraft(task.title) } else if cleaned != task.title { model.update(task: taskID, TaskPatch(title: cleaned)) }
         case .note:
-            if note != task.note { model.update(task: taskID, TaskPatch(note: note)) }
+            if let text = note.commit(), text != task.note { model.update(task: taskID, TaskPatch(note: text)) }
         case nil:
             break
         }

@@ -627,6 +627,70 @@ struct FlightModelTests {
         #expect(model.flights.choices.map(\.title) == ["보고서"])
     }
 
+    @Test("고치지 않은 메모 칸은 다른 기기에서 고친 메모를 따르고 저장하지 않는다")
+    func untouchedNote() {
+        var draft = TextDraft("옛 메모")
+        draft.update(saved: "다른 기기 메모")
+        #expect(draft.text == "다른 기기 메모")
+        #expect(draft.commit() == nil)
+        draft.text = "내가 고친 메모"
+        draft.update(saved: "또 바뀐 메모")
+        #expect(draft.commit() == "내가 고친 메모")
+        #expect(draft.commit() == nil)
+    }
+
+    @Test("올해가 아닌 날짜에는 연도를 붙인다")
+    func datedText() {
+        #expect(DayText.dated(day("2026-11-23"), now: day("2026-12-31")) == "11월 23일")
+        #expect(DayText.dated(day("2026-11-23"), now: day("2027-01-01")) == "2026년 11월 23일")
+    }
+
+    @Test("비행 기록을 보고 와도 고르던 좌석이 남고, 다음 비행 준비는 탑승 준비로 간다")
+    func logKeepsPlan() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let model = try ready(clock)
+        let flights = model.flights
+        flights.go(.booking)
+        flights.openLog()
+        flights.closeLog()
+        #expect(flights.seat == "3A")
+        flights.openLog()
+        flights.takeOff()
+        clock.set("2026-11-23 11:00")
+        flights.land(.done, done: [])
+        flights.prepareNext()
+        #expect(!flights.showingLog)
+    }
+
+    @Test("비행 기록을 거르고 정렬하고 메모를 고친다")
+    func log() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let model = try ready(clock)
+        let flights = model.flights
+        flights.takeOff()
+        clock.set("2026-11-23 10:30")
+        flights.abandon()
+        flights.prepareNext()
+        flights.choose(try #require(flights.reachable.first { $0.id == "CJU" }))
+        flights.takeOff()
+        clock.set("2026-11-23 12:00")
+        flights.land(.done, done: [])
+        flights.openLog()
+        #expect(flights.showingLog)
+        #expect(flights.finished == nil)
+        #expect(flights.log.count == 2)
+        #expect(flights.visits.map(\.code) == ["CJU", "GMP"])
+        flights.logOldestFirst = true
+        #expect(flights.shownLog.first?.progress(at: clock.now).phase == .abandoned)
+        flights.logFilter = .done
+        let done = try #require(flights.shownLog.first)
+        #expect(flights.shownLog.count == 1)
+        flights.saveNote("조용했다", for: done.id)
+        #expect(flights.shownLog.first?.note == "조용했다")
+        flights.closeLog()
+        #expect(flights.stage == .booking)
+    }
+
     @Test("도시 이름 뒤의 조사")
     func josa() {
         #expect(["제주", "서울", "홍콩", "Paris"].map(Josa.euro) == ["제주로", "서울로", "홍콩으로", "Paris로"])

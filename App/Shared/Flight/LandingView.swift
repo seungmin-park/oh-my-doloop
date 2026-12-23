@@ -81,6 +81,7 @@ struct FlightResultView: View {
                         .foregroundStyle(Theme.Colors.statusMissed)
                 }
                 PrimaryButton(title: "다음 비행 준비") { model.prepareNext() }
+                SecondaryButton(title: "비행 기록 보기", tint: Theme.Colors.accent) { model.openLog() }
             } else {
                 Text("비행을 그만뒀습니다")
                     .font(Theme.font(.largeTitle, .medium))
