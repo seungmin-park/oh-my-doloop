@@ -37,6 +37,8 @@ final class FlightSound {
     @ObservationIgnored private var playing: CabinSound?
     @ObservationIgnored private var target: CabinSound?
     @ObservationIgnored private var chimeEnds = Date.distantPast
+    /// 기내 소리용으로 장치를 잡고 있다. 놓을 때까지 효과음도 이 방식으로 내서, 화면을 잠근 채 도착해도 들린다.
+    @ObservationIgnored private var holdsPlayback = false
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var fading: Task<Void, Never>?
     @ObservationIgnored private var arrival: Task<Void, Never>?
@@ -190,7 +192,8 @@ final class FlightSound {
             if use == .loop {
                 try session.setCategory(.playback)
                 try session.setActive(true)
-            } else if playing == nil {
+                holdsPlayback = true
+            } else if !holdsPlayback, playing == nil {
                 try session.setCategory(.ambient)
                 try session.setActive(true)
             }
@@ -211,6 +214,7 @@ final class FlightSound {
             guard !Task.isCancelled, let self, playing == nil else { return }
             chime.stop()
             engine.stop()
+            holdsPlayback = false
             #if os(iOS)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             #endif
