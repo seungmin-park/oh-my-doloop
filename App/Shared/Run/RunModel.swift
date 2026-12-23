@@ -80,14 +80,18 @@ final class RunModel {
         today.onReload?()
     }
 
-    /// 지금 습관을 달성으로 남기고 다음으로 간다. 저장하지 못하면 이유를 알리고, 지운 습관처럼 다시 해도 안 되는 것은 넘긴다.
+    /// 지금 습관을 한 번 한 것으로 남기고 다음으로 간다. 저장하지 못하면 이유를 알리고, 지운 습관처럼 다시 해도 안 되는 것은 넘긴다.
     func finishStep() {
         guard var changed = run, let step = changed.current else { return }
         let now = today.currentTime()
         let seconds = changed.elapsed(at: now)
         do {
-            try today.store.finishRunStep(routineID: step.routineID, on: changed.day, seconds: seconds)
-            changed.advance(.done(seconds), at: now)
+            let record = try today.store.finishRunStep(routineID: step.routineID, on: changed.day, seconds: seconds)
+            if let record, record.status != .done {
+                changed.advance(.counted(seconds, count: record.count, of: record.version.maxCountPerDay), at: now)
+            } else {
+                changed.advance(.done(seconds), at: now)
+            }
             today.onLocalChange?()
         } catch let error as DoloopError {
             today.errorMessage = "\(step.title): \(TodayModel.message(for: error))"

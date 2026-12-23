@@ -207,7 +207,7 @@ private struct StepList: View {
                 .padding(.bottom, Theme.Space.s2)
             ForEach(Array(run.steps.enumerated()), id: \.offset) { index, step in
                 HStack(spacing: Theme.Space.s3) {
-                    StatusMark(status: isDone(step) ? .done : .empty)
+                    StatusMark(status: isDone(step) ? .done : .empty, progress: part(step))
                     Text(step.title)
                         .font(Theme.font(.rowTitle, index == run.index ? .medium : .regular))
                         .lineLimit(2)
@@ -218,22 +218,36 @@ private struct StepList: View {
                 .frame(minHeight: Theme.Size.rowList)
                 .background(index == run.index ? Theme.Colors.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(isDone(step) ? "달성" : step.result == .passed ? "넘김" : index == run.index ? "지금" : "남음")
+                .accessibilityValue(state(step, isCurrent: index == run.index))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func state(_ step: RoutineRun.Step, isCurrent: Bool) -> String {
+        switch step.result {
+        case .done: "달성"
+        case .counted(_, let count, let total): "\(total)번 중 \(count)번 함"
+        case .passed: "넘김"
+        case nil: isCurrent ? "지금" : "남음"
+        }
     }
 
     private func isDone(_ step: RoutineRun.Step) -> Bool {
         if case .done? = step.result { true } else { false }
     }
 
+    private func part(_ step: RoutineRun.Step) -> Double {
+        if case .counted(_, let count, let total)? = step.result { Double(count) / Double(total) } else { 0 }
+    }
+
     @ViewBuilder private func time(_ step: RoutineRun.Step) -> some View {
         Group {
             switch step.result {
-            case .done(let seconds):
+            case .done(let seconds), .counted(let seconds, _, _):
                 let over = seconds - step.planned
                 HStack(spacing: Theme.Space.s1) {
+                    if case .counted(_, let count, let total)? = step.result { Text("\(count)/\(total)회") }
                     Text(RunText.clock(seconds))
                     if over >= 1 { Text("(+\(RunText.clock(over)))").foregroundStyle(Theme.Colors.statusMissed) }
                 }
@@ -255,7 +269,7 @@ private struct RunResultView: View {
         ScrollView {
             VStack(spacing: Theme.Space.s4) {
                 VStack(spacing: Theme.Space.s1) {
-                    Text(run.doneCount == 0 ? "모두 넘겼습니다" : "\(Josa.eulReul(run.title)) 마쳤습니다")
+                    Text(run.totalSeconds == 0 ? "모두 넘겼습니다" : "\(Josa.eulReul(run.title)) 마쳤습니다")
                         .font(Theme.font(.largeTitle, .medium))
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)

@@ -43,8 +43,8 @@ private struct Fixture {
     }
 
     @discardableResult
-    func habit(_ title: String, _ schedule: Schedule = .band(.morning), minutes: Int? = nil, group: String? = nil) throws -> String {
-        let id = try store.createRoutine(RoutineDraft(title: title, schedule: schedule, repeatRule: try RepeatRule(.everyDays(1)), groupID: group, minutes: minutes), startDay: day("2026-11-20")).id
+    func habit(_ title: String, _ schedule: Schedule = .band(.morning), minutes: Int? = nil, group: String? = nil, count: Int = 1) throws -> String {
+        let id = try store.createRoutine(RoutineDraft(title: title, schedule: schedule, repeatRule: try RepeatRule(.everyDays(1)), maxCountPerDay: count, groupID: group, minutes: minutes), startDay: day("2026-11-20")).id
         model.reload()
         return id
     }
@@ -99,6 +99,26 @@ struct RunModelTests {
         runs.close()
         #expect(runs.run == nil)
         #expect(runs.sources[0].steps.map(\.title) == ["물"])
+    }
+
+    @Test("하루 여러 번 하는 습관은 한 번만 세고, 다 채워야 달성이다")
+    func counted() throws {
+        let f = try Fixture()
+        let water = try f.habit("물", count: 2)
+        let runs = f.model.runs
+        runs.start(runs.sources[0])
+        f.clock.set("2026-11-23 08:01")
+        runs.finishStep()
+        #expect(runs.run?.steps[0].result == .counted(60, count: 1, of: 2))
+        #expect(runs.run?.doneCount == 0)
+        #expect(runs.run?.totalSeconds == 60)
+        runs.close()
+        #expect(runs.sources[0].steps.map(\.title) == ["물"])
+        runs.start(runs.sources[0])
+        f.clock.set("2026-11-23 08:02")
+        runs.finishStep()
+        #expect(runs.run?.steps[0].result == .done(60))
+        #expect(try f.status(water) == .done)
     }
 
     @Test("앱을 껐다 켜도 이어지고 그동안의 시간도 센다")

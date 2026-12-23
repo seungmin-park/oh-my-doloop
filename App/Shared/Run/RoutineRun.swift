@@ -18,6 +18,8 @@ struct RoutineRun: Codable, Equatable {
     enum Result: Codable, Equatable {
         /// 걸린 시간(초).
         case done(Double)
+        /// 하루 여러 번 하는 습관을 한 번 했지만 아직 다 채우지 않았다.
+        case counted(Double, count: Int, of: Int)
         /// 기록하지 않고 넘겼다.
         case passed
     }
@@ -58,7 +60,10 @@ struct RoutineRun: Codable, Equatable {
 
     var totalSeconds: Double {
         steps.reduce(0) { sum, step in
-            if case .done(let seconds)? = step.result { sum + seconds } else { sum }
+            switch step.result {
+            case .done(let seconds), .counted(let seconds, _, _): sum + seconds
+            case .passed, nil: sum
+            }
         }
     }
 
