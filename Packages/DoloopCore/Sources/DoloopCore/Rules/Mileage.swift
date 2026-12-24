@@ -2,20 +2,21 @@ import Foundation
 
 /// 쌓인 비행 거리로 여는 카드. 기준 거리가 짧은 순서다.
 public enum MileageCard: Int, CaseIterable, Hashable, Identifiable, Sendable {
-    case firstFlight, atlantic, longestRoute, equator, oceans, moon, beyond
+    case firstFlight, singapore, newYork, equator, threeLaps, moon, moonRoundTrip
 
     public var id: Int { rawValue }
 
     /// 카드가 열리는 누적 거리. 첫 카드는 한 번 착륙하면 열린다.
+    /// 도시 카드는 서울과 그 도시의 공항 사이에서 가장 짧은 대권 거리(인천–창이, 김포–라과디아), 나머지는 적도 둘레(WGS 84)와 지구–달 평균 거리다.
     public var thresholdKm: Double {
         switch self {
         case .firstFlight: 0
-        case .atlantic: 5_810
-        case .longestRoute: 15_349
+        case .singapore: 4_627
+        case .newYork: 11_054
         case .equator: 40_075
-        case .oceans: 111_424
+        case .threeLaps: 3 * 40_075
         case .moon: 384_400
-        case .beyond: 850_418
+        case .moonRoundTrip: 2 * 384_400
         }
     }
 }

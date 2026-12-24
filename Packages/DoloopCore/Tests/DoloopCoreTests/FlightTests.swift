@@ -222,15 +222,33 @@ struct FlightTests {
 
     @Test("카드 기준에 닿으면 열리고 다음 카드까지 남은 거리를 센다")
     func cards() {
-        let close = Mileage(totalKm: 5_809)
+        let close = Mileage(totalKm: 4_626)
         #expect(close.unlocked == [.firstFlight])
-        #expect(close.next == .atlantic)
+        #expect(close.next == .singapore)
         #expect(close.remainingKm == 1)
-        #expect(Mileage(totalKm: 5_810).unlocked == [.firstFlight, .atlantic])
-        #expect(Mileage(totalKm: 5_810).progress == 0)
+        #expect(Mileage(totalKm: 4_627).unlocked == [.firstFlight, .singapore])
+        #expect(Mileage(totalKm: 4_627).progress == 0)
         let all = Mileage(totalKm: 900_000)
         #expect(all.unlocked.count == MileageCard.allCases.count)
         #expect(all.next == nil && all.remainingKm == nil && all.progress == 1)
+    }
+
+    @Test("도시 카드의 기준은 두 도시 공항 사이의 가장 짧은 거리라서, 어느 공항으로 날아도 직항 한 편이면 열린다")
+    func cityCards() throws {
+        for (card, codes) in [(MileageCard.singapore, ["SIN"]), (.newYork, ["JFK", "LGA"])] {
+            let distances = ["GMP", "ICN"].flatMap { seoul in
+                codes.map { FlightRules.distanceKm(from: airport(seoul), to: airport($0)) }
+            }
+            #expect(card.thresholdKm == (try #require(distances.min())).rounded(.down))
+            #expect(distances.allSatisfy { Mileage(totalKm: $0).unlocked.contains(card) })
+        }
+    }
+
+    @Test("먼 카드의 기준은 적도 둘레와 지구–달 평균 거리의 배수다")
+    func globeCards() {
+        #expect(MileageCard.threeLaps.thresholdKm == MileageCard.equator.thresholdKm * 3)
+        #expect(MileageCard.moonRoundTrip.thresholdKm == MileageCard.moon.thresholdKm * 2)
+        #expect(MileageCard.allCases.map(\.thresholdKm) == MileageCard.allCases.map(\.thresholdKm).sorted())
     }
 
     @Test("5분이 안 돼 포기한 비행은 기록 목록에서 빠지고 사건은 남는다")
