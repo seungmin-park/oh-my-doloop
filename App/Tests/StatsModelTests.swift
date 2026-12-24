@@ -172,3 +172,21 @@ struct StatsModelTests {
         }
     }
 }
+
+@MainActor
+@Suite("거리 카드 배경")
+struct HomeCardTests {
+    @Test("열리지 않은 카드는 골라 두었어도 배경으로 쓰지 않고, 다시 열리면 돌아온다")
+    func lockedCard() throws {
+        let clock = Clock("2026-11-23 10:00")
+        let store = try DoloopStore(path: nil, deviceID: "test", timeZone: { seoul }, clock: { clock.now })
+        try store.setHomeCard(.firstFlight)
+        let model = TodayModel(store: store, clock: { clock.now })
+        #expect(model.flights.homeCard == nil)
+        let flight = try store.takeOff(FlightPlan(origin: "GMP", destination: "CJU"))
+        clock.set("2026-11-23 11:00")
+        try store.landFlight(id: flight.id, .done)
+        model.reload()
+        #expect(model.flights.homeCard == .firstFlight)
+    }
+}

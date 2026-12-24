@@ -5,12 +5,12 @@ extension MileageCard {
     var title: String {
         switch self {
         case .firstFlight: "첫 비행"
-        case .atlantic: "대서양 횡단"
-        case .longestRoute: "가장 긴 하늘길"
+        case .singapore: "서울에서 싱가포르"
+        case .newYork: "서울에서 뉴욕"
         case .equator: "지구 한 바퀴"
-        case .oceans: "다시, 또다시"
+        case .threeLaps: "지구 세 바퀴"
         case .moon: "달까지"
-        case .beyond: "달을 넘어"
+        case .moonRoundTrip: "달까지 왕복"
         }
     }
 
@@ -18,12 +18,12 @@ extension MileageCard {
     var story: String {
         switch self {
         case .firstFlight: "한 번 날아올라 한 번 내려앉았습니다. 앞으로의 거리는 모두 여기서부터 셉니다."
-        case .atlantic: "뉴욕에서 파리까지의 거리만큼 집중했습니다. 바다 하나를 건넌 셈입니다."
-        case .longestRoute: "싱가포르에서 뉴욕까지, 여객기가 쉬지 않고 나는 가장 긴 길 가운데 하나를 채웠습니다."
+        case .singapore: "서울에서 싱가포르까지의 거리입니다. 바다를 건너 적도 가까이에 닿았습니다."
+        case .newYork: "서울에서 뉴욕까지의 거리입니다. 태평양 건너 도시까지 왔습니다."
         case .equator: "적도를 따라 한 바퀴를 돌아 처음 자리로 왔습니다."
-        case .oceans: "적도를 두 바퀴 반 넘게 돌았습니다. 이제 거리는 습관이 됐습니다."
+        case .threeLaps: "적도를 따라 세 바퀴를 돈 거리입니다."
         case .moon: "지구에서 달까지의 평균 거리에 닿았습니다."
-        case .beyond: "달까지 갔다가 돌아오고도 남는 거리입니다."
+        case .moonRoundTrip: "달까지 갔다가 지구로 돌아왔습니다."
         }
     }
 
@@ -52,7 +52,7 @@ struct MileagePattern: View {
                     path.move(to: CGPoint(x: 0, y: size.height * 0.55))
                     path.addCurve(to: CGPoint(x: size.width, y: size.height * 0.2), control1: CGPoint(x: size.width * 0.5, y: size.height * 0.55), control2: CGPoint(x: size.width * 0.6, y: size.height * 0.2))
                 })
-            case .atlantic:
+            case .singapore:
                 // 물결
                 for row in 0..<7 {
                     let y = size.height * (0.15 + 0.13 * CGFloat(row))
@@ -64,7 +64,7 @@ struct MileagePattern: View {
                         }
                     }, Theme.Line.border)
                 }
-            case .longestRoute:
+            case .newYork:
                 // 점선 하늘길
                 let arc = Path { path in
                     path.move(to: CGPoint(x: size.width * 0.08, y: size.height * 0.5))
@@ -81,7 +81,7 @@ struct MileagePattern: View {
                     stroke(Path(ellipseIn: CGRect(x: center.x - r * scale, y: center.y - r, width: r * 2 * scale, height: r * 2)), Theme.Line.border)
                     stroke(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r * scale * 0.5, width: r * 2, height: r * scale)), Theme.Line.border)
                 }
-            case .oceans:
+            case .threeLaps:
                 // 겹쳐 도는 고리
                 for step in 1...6 { stroke(circle(size.width * 0.8, size.height * 0.3, unit * 0.1 * CGFloat(step)), Theme.Line.border) }
             case .moon:
@@ -89,7 +89,7 @@ struct MileagePattern: View {
                 let r = size.height * 0.34
                 let moon = circle(size.width * 0.76, size.height * 0.45, r).subtracting(circle(size.width * 0.76 - r * 0.5, size.height * 0.45 - r * 0.2, r * 0.95))
                 context.fill(moon, with: ink)
-            case .beyond:
+            case .moonRoundTrip:
                 // 별과 멀어지는 길
                 for (index, x) in [0.12, 0.27, 0.41, 0.55, 0.68, 0.83, 0.93].enumerated() {
                     let y = (Double(index) * 0.37 + 0.12).truncatingRemainder(dividingBy: 0.8) + 0.08
