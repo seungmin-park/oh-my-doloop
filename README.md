@@ -86,7 +86,7 @@ flowchart LR
 | `App/Mac`, `App/iOS` | 창과 탭처럼 기기마다 다른 부분 |
 | `plan.md`, `tasks.md` | 제품 규칙과 남은 작업 |
 
-Swift 6, SwiftUI, Swift Charts, MapKit, SceneKit, Metal을 쓰고 외부 라이브러리는 [GRDB](https://github.com/groue/GRDB.swift) 하나입니다. 테스트는 334개입니다(코어 256, 앱 78).
+Swift 6, SwiftUI, Swift Charts, MapKit, SceneKit, Metal을 쓰고 외부 라이브러리는 [GRDB](https://github.com/groue/GRDB.swift) 하나입니다. 테스트는 335개입니다(코어 256, 앱 79).
 
 ## 실행하기
 

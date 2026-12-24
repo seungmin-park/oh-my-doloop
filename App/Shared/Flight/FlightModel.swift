@@ -115,7 +115,8 @@ final class FlightModel {
             depart(from: airport)
         }
         mileage = try today.store.mileage()
-        homeCard = try today.store.homeCard()
+        // 기준이 바뀌어 다시 잠긴 카드는 배경으로 쓰지 않는다.
+        homeCard = try today.store.homeCard().flatMap { mileage.unlocked.contains($0) ? $0 : nil }
         if showingLog { try loadLog() }
         // 그 사이 지웠거나 끝낸 항목은 연결에서 뺀다.
         if active == nil, today.isToday {
